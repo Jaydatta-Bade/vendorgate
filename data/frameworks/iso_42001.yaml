@@ -1,0 +1,64 @@
+# Paraphrased checklist for vendor intake. Not the standard text.
+framework: iso_42001
+name: ISO/IEC 42001 AI management system
+version: "1.0"
+source_title: ISO/IEC 42001:2023 Information technology - Artificial intelligence - Management system
+source_url: https://www.iso.org/standard/81230.html
+criteria:
+  - id: certified-aims
+    reference: Clauses 4-10
+    title: Certified AI management system
+    description: >-
+      The vendor holds an accredited ISO/IEC 42001 certificate whose scope
+      covers the product being requested. Without it, the controls below need
+      other evidence.
+    category: ai_management_system
+    severity_if_unmet: low
+  - id: ai-policy
+    reference: Annex A.2
+    title: AI policy
+    description: >-
+      The vendor has a documented AI policy aligned with its business and
+      reviewed on a schedule.
+    category: ai_accountability
+    severity_if_unmet: low
+  - id: impact-assessment
+    reference: Annex A.5
+    title: AI system impact assessment
+    description: >-
+      Consequences of the system for individuals, groups and society are
+      assessed and documented.
+    category: ai_risk_management
+    severity_if_unmet: medium
+  - id: lifecycle
+    reference: Annex A.6
+    title: Controlled AI system lifecycle
+    description: >-
+      Design, verification, deployment and changes to the system follow
+      defined, documented processes.
+    category: ai_monitoring
+    severity_if_unmet: low
+  - id: data-for-ai
+    reference: Annex A.7
+    title: Data for AI systems
+    description: >-
+      Data provenance, quality and preparation are documented, including
+      whether customer data is used for training.
+    category: ai_data_governance
+    severity_if_unmet: medium
+  - id: information-for-users
+    reference: Annex A.8
+    title: Information for users
+    description: >-
+      Users receive the information they need to understand the system and
+      to report adverse impacts.
+    category: ai_transparency
+    severity_if_unmet: low
+  - id: third-party
+    reference: Annex A.10
+    title: Third-party and customer relationships
+    description: >-
+      Responsibilities between the vendor, its suppliers and its customers
+      are allocated and documented.
+    category: sub_processors
+    severity_if_unmet: low

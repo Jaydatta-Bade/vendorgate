@@ -1,0 +1,10 @@
+requester: max.weber@halden.example
+vendor_name: Credence Analytics SA
+product_name: Credence Score API
+vendor_url: https://credence.example
+use_case: Score consumers applying for pay-later financing in our online shop and approve or decline the application in real time.
+data_categories: [personal, financial]
+declares_ai_use: true
+user_count: 3
+annual_cost: "120000.00"
+currency: EUR

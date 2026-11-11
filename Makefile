@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down run test check audit evals
+.PHONY: help setup up down migrate run test check audit evals
 
 help:  ## List targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-8s %s\n", $$1, $$2}'
@@ -14,6 +14,9 @@ up:  ## Start infra: Postgres + pgvector, MLflow, OTel collector, Jaeger
 down:  ## Stop infra (data volumes are kept)
 	docker compose down
 
+migrate:  ## Apply database migrations (needs `make up`)
+	uv run alembic upgrade head
+
 run:  ## Run orchestrator and agents
 	@echo "make run: the orchestrator and agents arrive in Phase 3 and Phase 5 (see docs/PLAN.md)." >&2
 	@exit 1
@@ -24,7 +27,7 @@ test:  ## Run tests with coverage
 check:  ## Lint, format check, type check and test (what CI runs)
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy src tests
+	uv run mypy src tests migrations
 	uv run pytest --cov --cov-report=term
 
 audit:  ## Check locked dependencies for known vulnerabilities

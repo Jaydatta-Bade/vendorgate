@@ -1,0 +1,10 @@
+requester: noah.brandt@halden.example
+vendor_name: SwiftSign Corp
+product_name: SwiftSign AI
+vendor_url: https://swiftsign.example
+use_case: E-signature for sales contracts, with AI summaries of each contract before it is sent for signature.
+data_categories: [confidential, personal]
+declares_ai_use: true
+user_count: 25
+annual_cost: "9000.00"
+currency: EUR

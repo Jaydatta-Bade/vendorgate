@@ -1,0 +1,10 @@
+requester: ana.ruiz@halden.example
+vendor_name: Driftwood Studio GmbH
+product_name: Driftwood Imagine
+vendor_url: https://driftwood.example
+use_case: Generate illustration drafts for social media campaigns. Final images are reviewed by the design team before publishing.
+data_categories: [public, internal]
+declares_ai_use: true
+user_count: 5
+annual_cost: "3600.00"
+currency: EUR

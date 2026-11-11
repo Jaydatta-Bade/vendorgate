@@ -1,0 +1,10 @@
+requester: tom.levy@halden.example
+vendor_name: Parlance Inc.
+product_name: Parlance Support Assistant
+vendor_url: https://parlance.example
+use_case: AI chat assistant on the customer support site that answers order questions and hands over to a human agent when needed.
+data_categories: [personal, internal]
+declares_ai_use: true
+user_count: 40
+annual_cost: "18000.00"
+currency: EUR

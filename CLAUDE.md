@@ -64,6 +64,7 @@ GitHub Actions · Docker Compose
 make setup      # uv sync + pre-commit install
 make up         # docker compose: postgres, mlflow, otel collector, jaeger
 make down       # stop infra (volumes kept)
+make migrate    # alembic upgrade head
 make run        # orchestrator + 3 agent servers
 make test       # pytest
 make check      # ruff + mypy + pytest (what CI runs)

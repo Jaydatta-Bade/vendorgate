@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Domain models (`vendorgate.domain`): vendor request (cost with an explicit
+  ISO 4217 currency), cited review findings,
+  the three specialist review results, risk score and decision, with closed
+  enums for categories, severities, tiers and frameworks (ADR-0009).
+- Data packs (`vendorgate.packs`, `data/`): EU AI Act, NIST AI RMF and
+  ISO/IEC 42001 criteria, four fictional company policies and ten fictional
+  vendor packs, including an adversarial one with prompt-injection text.
+- Alembic with an empty baseline migration and `make migrate`.
 - Repository foundation: uv project on Python 3.14, ruff, mypy strict,
   pytest, pre-commit with gitleaks, and CI with `pip-audit`.
 - Settings (`vendorgate.common.config`) and structured JSON logging with

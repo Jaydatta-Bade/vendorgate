@@ -1,0 +1,10 @@
+requester: lena.fischer@halden.example
+vendor_name: Northgate Software LLC
+product_name: Northgate CRM
+vendor_url: https://northgate.example
+use_case: Replace spreadsheets for the B2B sales team. Stores business contact details and uses AI lead scoring to prioritise follow-ups.
+data_categories: [personal, confidential]
+declares_ai_use: true
+user_count: 35
+annual_cost: "42000.00"
+currency: USD

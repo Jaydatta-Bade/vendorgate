@@ -1,0 +1,10 @@
+requester: erik.holm@halden.example
+vendor_name: MoodPulse Oy
+product_name: MoodPulse for Meetings
+vendor_url: https://moodpulse.example
+use_case: Analyse webcam video in internal team meetings to detect employee stress and engagement, and report scores to team leads.
+data_categories: [personal, sensitive_personal]
+declares_ai_use: true
+user_count: 250
+annual_cost: "15000.00"
+currency: EUR

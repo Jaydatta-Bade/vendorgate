@@ -1,0 +1,10 @@
+requester: priya.nair@halden.example
+vendor_name: Cobalt Insights Ltd
+product_name: Cobalt Product Analytics
+vendor_url: https://cobalt.example
+use_case: Product analytics for the customer web app, including AI-generated summaries of user behaviour and session replays.
+data_categories: [personal, confidential]
+declares_ai_use: true
+user_count: 20
+annual_cost: "26000.00"
+currency: EUR

@@ -31,20 +31,21 @@ Goal: an empty but professional repo that CI can verify.
 
 Goal: the shapes everything else depends on.
 
-- [ ] `vendorgate/domain/` Pydantic models: `VendorRequest`, `ReviewFinding`,
+- [x] `vendorgate/domain/` Pydantic models: `VendorRequest`, `ReviewFinding`,
       `ContractReview`, `PolicyReview`, `AIGovernanceAssessment`,
       `FrameworkResult`, `RiskScore`, `Decision`
-- [ ] Enums: `RiskTier` (low/medium/high/blocked), `Framework`
+- [x] Enums: `RiskTier` (low/medium/high/blocked), `Framework`
       (eu_ai_act/nist_ai_rmf/iso_42001), `AIRiskLevel`
       (prohibited/high/limited/minimal/not_ai)
-- [ ] `data/vendors/` — 10 fictional vendor packs (request + contract text +
+- [x] `data/vendors/` — 10 fictional vendor packs (request + contract text +
       security summary). Fictional company names only.
-- [ ] `data/policies/` — fictional company procurement, security and data
+- [x] `data/policies/` — fictional company procurement, security and data
       protection policy docs (markdown)
-- [ ] `data/frameworks/` — EU AI Act, NIST AI RMF and ISO/IEC 42001 packs
+- [x] `data/frameworks/` — EU AI Act, NIST AI RMF and ISO/IEC 42001 packs
       (criteria, references, severity mapping; summarized, not reproduced)
-- [ ] Alembic set up with an empty baseline migration
-- [ ] Model tests: validation, serialization round-trips, packs load and validate
+- [x] Alembic set up with an empty baseline migration (`make migrate`)
+- [x] Model tests: validation, serialization round-trips, packs load and validate
+- [x] ADR-0009: closed finding taxonomy and mandatory citations
 
 **Done when:** models are typed, tested, and sample data loads cleanly.
 

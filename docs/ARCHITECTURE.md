@@ -127,6 +127,10 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
 
 ## Contracts
 
+- **Domain models** — `vendorgate.domain` defines every shape that crosses a
+  boundary: `VendorRequest`, cited `ReviewFinding`s, `ContractReview`,
+  `PolicyReview`, `AIGovernanceAssessment`, `RiskScore` and `Decision`.
+  Models are frozen, reject unknown fields, and use closed enums (ADR-0009).
 - **Orchestrator API** — `POST /requests`, `GET /requests/{id}`,
   `GET /requests/{id}/events` (SSE), `POST /requests/{id}/decision`.
 - **A2A** — each specialist publishes an agent card at

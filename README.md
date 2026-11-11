@@ -17,6 +17,13 @@ fit (agentic RAG via the AnchorAG MCP server), and AI governance against the
 EU AI Act, NIST AI RMF and ISO/IEC 42001. Deterministic rules turn their findings into a risk tier,
 and an approver accepts or rejects through a human-in-the-loop checkpoint.
 
+The sample organisation, Halden Group, is fictional and EU-headquartered, so
+its policies require EU data residency and set spend limits in EUR. Policies
+and framework packs are data in [`data/`](data/), not code: a company in
+another region swaps those files and nothing in the code changes. Requests
+carry their own currency and are never converted; a request in a different
+currency from the spend limits goes to a human.
+
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records
 in [`docs/adr/`](docs/adr/).
 
@@ -46,6 +53,7 @@ uv installs Python 3.14 if you don't have it.
 cp .env.example .env
 make setup   # create .venv, install dependencies and git hooks
 make up      # Postgres + pgvector, MLflow, OTel collector, Jaeger
+make migrate # apply database migrations
 make check   # lint, type check, tests
 ```
 

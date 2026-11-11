@@ -1,0 +1,78 @@
+# Paraphrased checklist for vendor intake. Not the regulation text and not legal advice.
+framework: eu_ai_act
+name: EU Artificial Intelligence Act
+version: "1.0"
+source_title: Regulation (EU) 2024/1689 (Artificial Intelligence Act)
+source_url: https://eur-lex.europa.eu/eli/reg/2024/1689/oj
+criteria:
+  - id: prohibited-practice
+    reference: Art. 5
+    title: No prohibited AI practice
+    description: >-
+      The intended use must not fall under a banned practice, for example
+      inferring the emotions of people at work or in education, social scoring,
+      manipulative techniques that cause harm, or untargeted scraping of facial
+      images. A match blocks the request regardless of contract terms.
+    category: ai_risk_classification
+    severity_if_unmet: critical
+    ai_risk_level: prohibited
+  - id: high-risk-use
+    reference: Art. 6 and Annex III
+    title: High-risk use case identified
+    description: >-
+      Uses listed as high risk include recruitment and evaluation of workers,
+      access to essential private services such as creditworthiness checks,
+      education and access to essential public services. A match triggers the
+      high-risk obligations below.
+    category: ai_risk_classification
+    severity_if_unmet: high
+    ai_risk_level: high
+  - id: provider-conformity
+    reference: Art. 16 and Art. 43
+    title: Provider evidences conformity for high-risk systems
+    description: >-
+      For a high-risk system the vendor, as provider, should be able to show a
+      completed conformity assessment, technical documentation and registration.
+    category: ai_accountability
+    severity_if_unmet: high
+  - id: risk-management
+    reference: Art. 9
+    title: Risk management across the lifecycle
+    description: >-
+      The provider of a high-risk system runs a documented, ongoing risk
+      management process covering foreseeable misuse.
+    category: ai_risk_management
+    severity_if_unmet: high
+  - id: data-governance
+    reference: Art. 10
+    title: Training data governance
+    description: >-
+      Training, validation and test data for a high-risk system are relevant,
+      representative and examined for possible bias.
+    category: ai_data_governance
+    severity_if_unmet: medium
+  - id: human-oversight
+    reference: Art. 14 and Art. 26
+    title: Effective human oversight
+    description: >-
+      The system can be overseen by trained people who can understand its
+      output, override it and stop it. As deployer we must assign that oversight.
+    category: human_oversight
+    severity_if_unmet: high
+  - id: deployer-instructions
+    reference: Art. 13 and Art. 26
+    title: Instructions for use and logging
+    description: >-
+      The provider supplies instructions that let us use the system as intended,
+      and the system keeps logs we can retain.
+    category: ai_transparency
+    severity_if_unmet: medium
+  - id: transparency-to-people
+    reference: Art. 50
+    title: People are told they interact with AI
+    description: >-
+      Chatbots must disclose that the user talks to an AI, and generated or
+      manipulated content must be marked as such.
+    category: ai_transparency
+    severity_if_unmet: medium
+    ai_risk_level: limited

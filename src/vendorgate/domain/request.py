@@ -1,0 +1,38 @@
+"""The intake request an employee submits for a new vendor tool."""
+
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+from pydantic import AwareDatetime, Field, HttpUrl
+
+from vendorgate.domain.base import DomainModel, utc_now
+from vendorgate.domain.enums import DataCategory
+
+# Shape check only (three uppercase letters); validating against the full
+# ISO 4217 list would need a dependency for little gain.
+CURRENCY_CODE_PATTERN = r"^[A-Z]{3}$"
+
+
+class VendorRequest(DomainModel):
+    """A request to adopt a SaaS or AI tool.
+
+    `declares_ai_use` is the requester's own answer. The AI Governance agent
+    decides independently whether the tool is an AI system.
+
+    `annual_cost` is in `currency` (ISO 4217 code). Amounts are never
+    converted; a currency that differs from the policy's spend thresholds is
+    left to a human.
+    """
+
+    request_id: UUID = Field(default_factory=uuid4)
+    requester: str = Field(min_length=1, max_length=200)
+    vendor_name: str = Field(min_length=1, max_length=200)
+    product_name: str = Field(min_length=1, max_length=200)
+    vendor_url: HttpUrl | None = None
+    use_case: str = Field(min_length=10, max_length=4_000)
+    data_categories: frozenset[DataCategory] = Field(min_length=1)
+    declares_ai_use: bool
+    user_count: int = Field(ge=1, le=1_000_000)
+    annual_cost: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    currency: str = Field(pattern=CURRENCY_CODE_PATTERN)
+    submitted_at: AwareDatetime = Field(default_factory=utc_now)

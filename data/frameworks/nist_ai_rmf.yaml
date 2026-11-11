@@ -1,0 +1,71 @@
+# Paraphrased checklist for vendor intake. Not the framework text.
+framework: nist_ai_rmf
+name: NIST AI Risk Management Framework
+version: "1.0"
+source_title: NIST AI 100-1, Artificial Intelligence Risk Management Framework (AI RMF 1.0)
+source_url: https://doi.org/10.6028/NIST.AI.100-1
+criteria:
+  - id: govern-accountability
+    reference: GOVERN 2
+    title: Clear accountability for AI risk
+    description: >-
+      The vendor names who is responsible for AI risk decisions and has
+      policies that cover its AI products.
+    category: ai_accountability
+    severity_if_unmet: medium
+  - id: govern-third-party
+    reference: GOVERN 6
+    title: Third-party AI risk is managed
+    description: >-
+      Risks from third-party models and data the vendor relies on are
+      identified, including which foundation models it uses.
+    category: sub_processors
+    severity_if_unmet: medium
+  - id: map-context
+    reference: MAP 1
+    title: Intended use and context are documented
+    description: >-
+      The vendor documents intended uses, known limitations and the settings
+      where the system should not be used.
+    category: ai_transparency
+    severity_if_unmet: medium
+  - id: map-impacts
+    reference: MAP 5
+    title: Impacts on people are assessed
+    description: >-
+      Likely benefits and harms to individuals and groups affected by the
+      system's output have been assessed.
+    category: ai_risk_management
+    severity_if_unmet: high
+  - id: measure-performance
+    reference: MEASURE 2
+    title: Trustworthiness is measured
+    description: >-
+      Accuracy, robustness, bias and privacy are evaluated with documented
+      methods, and the results are available to customers.
+    category: ai_monitoring
+    severity_if_unmet: medium
+  - id: measure-feedback
+    reference: MEASURE 3
+    title: Errors and feedback are tracked
+    description: >-
+      There is a channel to report problems with the system's output, and
+      reported issues are tracked to resolution.
+    category: ai_monitoring
+    severity_if_unmet: low
+  - id: manage-response
+    reference: MANAGE 2
+    title: The system can be overridden or switched off
+    description: >-
+      Mechanisms exist to supersede, disengage or deactivate the system when
+      it behaves outside its intended use.
+    category: human_oversight
+    severity_if_unmet: high
+  - id: manage-incidents
+    reference: MANAGE 4
+    title: AI incidents are communicated
+    description: >-
+      The vendor commits to notify customers of AI incidents and material
+      model changes.
+    category: breach_notification
+    severity_if_unmet: medium

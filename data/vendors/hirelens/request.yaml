@@ -1,0 +1,10 @@
+requester: sara.lind@halden.example
+vendor_name: HireLens BV
+product_name: HireLens Screen
+vendor_url: https://hirelens.example
+use_case: Automatically rank job applicants by CV fit so recruiters only review the top 20 percent for engineering roles.
+data_categories: [personal, sensitive_personal]
+declares_ai_use: true
+user_count: 6
+annual_cost: "30000.00"
+currency: EUR

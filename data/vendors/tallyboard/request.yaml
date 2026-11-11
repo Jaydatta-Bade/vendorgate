@@ -1,0 +1,10 @@
+requester: mira.koenig@halden.example
+vendor_name: Tallyboard Ltd
+product_name: Tallyboard Teams
+vendor_url: https://tallyboard.example
+use_case: Kanban boards for the internal tools team to track sprint work. Tickets hold task titles and internal notes only.
+data_categories: [internal]
+declares_ai_use: false
+user_count: 12
+annual_cost: "2400.00"
+currency: EUR

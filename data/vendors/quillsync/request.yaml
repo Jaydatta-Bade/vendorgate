@@ -1,0 +1,10 @@
+requester: jonas.berg@halden.example
+vendor_name: QuillSync AB
+product_name: QuillSync Writer
+vendor_url: https://quillsync.example
+use_case: Grammar and style suggestions for marketing copy that will be published on the public website.
+data_categories: [public]
+declares_ai_use: true
+user_count: 8
+annual_cost: "1920.00"
+currency: EUR
