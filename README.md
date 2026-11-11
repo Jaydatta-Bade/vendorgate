@@ -13,8 +13,8 @@ AI-assisted vendor intake and risk review.
 
 Three specialist agents review each request in parallel over the A2A
 protocol: contract risk (via the ClauseLens MCP server), policy and security
-fit (agentic RAG via the AnchorRAG MCP server), and EU AI Act risk
-classification. Deterministic rules turn their findings into a risk tier,
+fit (agentic RAG via the AnchorAG MCP server), and AI governance against the
+EU AI Act, NIST AI RMF and ISO/IEC 42001. Deterministic rules turn their findings into a risk tier,
 and an approver accepts or rejects through a human-in-the-loop checkpoint.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records
@@ -26,7 +26,7 @@ in [`docs/adr/`](docs/adr/).
 |---|---|---|
 | Contract review | Agent (A2A) | Own tools, prompts and evals |
 | Policy & security check | Agent (A2A) | Agentic RAG with citations |
-| AI Act classification | Agent (A2A) | Separate domain and eval set |
+| AI governance review | Agent (A2A) | Framework packs, separate eval set |
 | Request parsing | Single LLM call | Structured output is enough |
 | Risk score | Deterministic rules | Auditable, injection-resistant |
 | Approval | Human-in-the-loop | Consequential decision |
@@ -39,7 +39,29 @@ after Phase 7._
 
 ## Running locally
 
-_Instructions land with Phase 0._
+Prerequisites: [uv](https://docs.astral.sh/uv/) 0.12+ and Docker with Compose.
+uv installs Python 3.14 if you don't have it.
+
+```bash
+cp .env.example .env
+make setup   # create .venv, install dependencies and git hooks
+make up      # Postgres + pgvector, MLflow, OTel collector, Jaeger
+make check   # lint, type check, tests
+```
+
+| Service | URL |
+|---|---|
+| MLflow | http://localhost:5000 |
+| Jaeger UI | http://localhost:16686 |
+
+`make down` stops the containers and keeps their data volumes.
+
+If a port is already taken (a local Postgres on 5432, or macOS AirPlay
+Receiver on 5000), set the matching `*_HOST_PORT` in `.env` and update the
+URLs above it.
+
+The orchestrator and agents arrive in later phases; see
+[`docs/PLAN.md`](docs/PLAN.md).
 
 ## License
 

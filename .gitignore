@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Environments and secrets
+.venv/
+.env
+.dev/
+
+# Tool caches and reports
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# MLflow local artifacts
+mlruns/
+mlartifacts/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+.audit-requirements.txt

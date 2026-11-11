@@ -1,8 +1,8 @@
 # VendorGate
 
 AI-assisted vendor intake and risk review. An employee requests a new SaaS/AI
-tool; specialist agents review the contract, company policy fit and EU AI Act
-risk in parallel; deterministic rules score the result; a human approves or
+tool; specialist agents review the contract, company policy fit and AI
+governance (EU AI Act, NIST AI RMF, ISO/IEC 42001) in parallel; deterministic rules score the result; a human approves or
 rejects. First-pass review drops from weeks to minutes, and a human still owns
 the decision.
 
@@ -53,8 +53,8 @@ features — a senior reviewer will read it cold.
 
 ## Stack
 
-Python 3.13 · uv · FastAPI · LangGraph · langgraph-checkpoint-postgres ·
-a2a-sdk · MCP Python SDK · Pydantic v2 · Postgres 16 + pgvector · MLflow ·
+Python 3.14 · uv · FastAPI · LangGraph · langgraph-checkpoint-postgres ·
+a2a-sdk · MCP Python SDK · Pydantic v2 · Presidio · Postgres 16 + pgvector · MLflow ·
 OpenTelemetry · pytest + pytest-asyncio · ruff · mypy · pre-commit ·
 GitHub Actions · Docker Compose
 
@@ -63,9 +63,11 @@ GitHub Actions · Docker Compose
 ```bash
 make setup      # uv sync + pre-commit install
 make up         # docker compose: postgres, mlflow, otel collector, jaeger
+make down       # stop infra (volumes kept)
 make run        # orchestrator + 3 agent servers
 make test       # pytest
 make check      # ruff + mypy + pytest (what CI runs)
+make audit      # pip-audit against the locked dependencies
 make evals      # golden-set + adversarial evals, logs to MLflow
 ```
 
@@ -78,7 +80,8 @@ make evals      # golden-set + adversarial evals, logs to MLflow
 | Orchestrator API | 8000 |
 | Contract Risk agent (A2A) | 8101 |
 | Policy & Security agent (A2A) | 8102 |
-| AI Act Classifier agent (A2A) | 8103 |
+| AI Governance agent (A2A) | 8103 |
 | MLflow | 5000 |
 | Jaeger UI | 16686 |
+| OTel collector (OTLP gRPC / HTTP) | 4317 / 4318 |
 | Postgres | 5432 |

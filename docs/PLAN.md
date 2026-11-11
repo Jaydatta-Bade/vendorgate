@@ -11,15 +11,17 @@ Status legend: `[ ]` todo · `[x]` done
 
 Goal: an empty but professional repo that CI can verify.
 
-- [ ] `pyproject.toml` with uv, Python 3.13, src layout (`src/vendorgate/`)
-- [ ] ruff (lint + format), mypy strict, pytest + pytest-asyncio (auto mode)
-- [ ] `.pre-commit-config.yaml` (ruff, ruff-format, mypy, end-of-file, trailing whitespace)
-- [ ] `Makefile` with targets listed in `CLAUDE.md`
-- [ ] `docker-compose.yml`: postgres 16 + pgvector, MLflow server, OTel collector, Jaeger
-- [ ] `vendorgate/common/config.py` — pydantic-settings, `.env.example`
-- [ ] `vendorgate/common/logging.py` — structured JSON logging with request id
-- [ ] GitHub Actions: lint + typecheck + test on push/PR
-- [ ] One smoke test that imports the package
+- [x] `pyproject.toml` with uv, Python 3.14 (ADR-0005), src layout (`src/vendorgate/`)
+- [x] ruff (lint + format, incl. bandit `S` rules), mypy strict, pytest + pytest-asyncio (auto mode), coverage report
+- [x] `.pre-commit-config.yaml` (ruff, ruff-format, mypy, gitleaks, end-of-file, trailing whitespace)
+- [x] `Makefile` with targets listed in `CLAUDE.md`
+- [x] `docker-compose.yml`: postgres 16 + pgvector, MLflow server (Postgres-backed), OTel collector, Jaeger
+- [x] `vendorgate/common/config.py` — pydantic-settings, `.env.example`
+- [x] `vendorgate/common/logging.py` — structured JSON logging with request id and secret redaction
+- [x] GitHub Actions: lint + typecheck + test + `pip-audit` on push/PR; actions pinned by SHA; Dependabot
+- [x] `LICENSE`, `SECURITY.md`, `CHANGELOG.md`
+- [x] ADRs 0005–0008 (Python 3.14, AI Governance agent, guardrails, MCP vs A2A)
+- [x] One smoke test that imports the package
 
 **Done when:** `make check` passes locally and in CI; `make up` starts all infra.
 
@@ -30,15 +32,19 @@ Goal: an empty but professional repo that CI can verify.
 Goal: the shapes everything else depends on.
 
 - [ ] `vendorgate/domain/` Pydantic models: `VendorRequest`, `ReviewFinding`,
-      `ContractReview`, `PolicyReview`, `AIActClassification`, `RiskScore`,
-      `Decision`
-- [ ] Enums: `RiskTier` (low/medium/high/blocked), `AIActRiskClass`
+      `ContractReview`, `PolicyReview`, `AIGovernanceAssessment`,
+      `FrameworkResult`, `RiskScore`, `Decision`
+- [ ] Enums: `RiskTier` (low/medium/high/blocked), `Framework`
+      (eu_ai_act/nist_ai_rmf/iso_42001), `AIRiskLevel`
       (prohibited/high/limited/minimal/not_ai)
 - [ ] `data/vendors/` — 10 fictional vendor packs (request + contract text +
       security summary). Fictional company names only.
 - [ ] `data/policies/` — fictional company procurement, security and data
       protection policy docs (markdown)
-- [ ] Model tests: validation, serialization round-trips
+- [ ] `data/frameworks/` — EU AI Act, NIST AI RMF and ISO/IEC 42001 packs
+      (criteria, references, severity mapping; summarized, not reproduced)
+- [ ] Alembic set up with an empty baseline migration
+- [ ] Model tests: validation, serialization round-trips, packs load and validate
 
 **Done when:** models are typed, tested, and sample data loads cleanly.
 
@@ -48,8 +54,8 @@ Goal: the shapes everything else depends on.
 
 Goal: the full LangGraph spine works end to end with fake specialists.
 
-- [ ] `orchestrator/state.py` — typed state; findings list uses a reducer so
-      parallel branches merge correctly
+- [ ] `orchestrator/state.py` — typed state with a `graph_version`; findings
+      list uses a reducer so parallel branches merge correctly
 - [ ] Nodes: `intake` (validate) → `parse_request` (single structured LLM
       call) → fan-out with `Send` to 3 review nodes → `aggregate` →
       `score` (deterministic) → `route` (conditional edge)
@@ -58,28 +64,43 @@ Goal: the full LangGraph spine works end to end with fake specialists.
 - [ ] `orchestrator/rules.py` — pure-function risk scoring, fully unit tested
 - [ ] Review nodes call a `SpecialistClient` protocol; stub implementation
       returns canned findings
-- [ ] Graph unit tests per route (low/high/blocked)
+- [ ] LLM provider and model names from settings; prompts as versioned files
+      (`prompts/<component>/vN.md`); temperature 0
+- [ ] `guardrails/` — input limits, Presidio PII redaction, untrusted-text
+      fencing, injection heuristic, output schema validation (ADR-0007)
+- [ ] Graph unit tests per route (low/high/blocked); test that the compiled
+      graph's Mermaid matches `docs/ARCHITECTURE.md`
+- [ ] Coverage gate in CI (80%)
 
 **Done when:** a request runs through the compiled graph to a decision point
-with stubs; rules have 100% branch coverage.
+with stubs; rules have 100% branch coverage; each guardrail has a test proving
+it blocks.
 
 ---
 
 ## Phase 3 — Human-in-the-loop and API
 
-Goal: real approvals that survive restarts.
+Goal: real approvals that survive restarts, with an audit trail.
 
-- [ ] Postgres checkpointer (`AsyncPostgresSaver`)
+- [ ] Postgres checkpointer (`AsyncPostgresSaver`); tables created in a migration step
 - [ ] `approval` node uses `interrupt()` with a clear approval payload
       (summary, findings, score, recommended action)
-- [ ] FastAPI: `POST /requests`, `GET /requests/{id}`,
+- [ ] FastAPI under `/v1`: `POST /requests`, `GET /requests/{id}`,
       `POST /requests/{id}/decision` (resumes with `Command(resume=...)`)
-- [ ] Final `act` node is deterministic (record decision, emit event);
-      never runs without an approval
+- [ ] Contract upload (text, PDF via `asyncio.to_thread`, URL) with size and page limits
+- [ ] Final `act` node is deterministic: writes the decision and an
+      append-only `audit_events` row in one transaction; never runs without an approval
+- [ ] `Idempotency-Key` on `POST /requests`; concurrent decisions on the same
+      request → one succeeds, the other gets 409
+- [ ] RFC 9457 problem+json errors, body size limits, rate limiting,
+      `/healthz` and `/readyz`, graceful shutdown
+- [ ] Contract retention period and purge job
 - [ ] SSE endpoint streaming progress events (for chat-style UX)
+- [ ] testcontainers Postgres for integration tests
 - [ ] Test: start request → kill app → restart → resume approval → completes
+- [ ] Test: a pending approval created under the previous `graph_version` resumes after an upgrade (ADR on state versioning)
 
-**Done when:** the restart-and-resume test passes.
+**Done when:** the restart-and-resume and double-decision tests pass.
 
 ---
 
@@ -91,9 +112,11 @@ Goal: authorization runs as the human, not the service.
 - [ ] Caller identity stored in a `ContextVar` and in graph state
 - [ ] Only users with `approver` role (and not the requester) can resume an
       approval
-- [ ] Identity forwarded on every outbound A2A/MCP call (header)
-- [ ] Tests: requester can't self-approve; missing role → 403; token
-      propagates to downstream stub
+- [ ] `GET /requests/{id}` limited to the requester, approvers and admins
+- [ ] Identity forwarded on every outbound A2A/MCP call (header), plus a
+      short-lived service token with a per-agent audience
+- [ ] Tests: requester can't self-approve; missing role → 403; other users
+      can't read a request; token propagates to downstream stub
 
 **Done when:** authz tests pass and a trace shows the user id on every hop.
 
@@ -104,14 +127,22 @@ Goal: authorization runs as the human, not the service.
 Goal: three real agents, separate processes, speaking A2A.
 
 - [ ] Shared A2A server base (agent card, skills, SSE streaming JSON-RPC)
-      using `a2a-sdk`
-- [ ] Contract Risk agent → calls ClauseLens over MCP
+      using `a2a-sdk`; agents reject calls without a valid service token
+- [ ] Contract Risk agent → calls ClauseLens over MCP; ClauseLens runs as a
+      local Compose service built from `../clauselens-mcp`
 - [ ] Policy & Security agent → agentic RAG over `data/policies/` via
-      AnchorRAG MCP (query rewrite → retrieve → self-check → cite)
-- [ ] AI Act Classifier agent → classifies intended use with article
-      citations; outputs `AIActClassification`
+      AnchorAG MCP `search` on the `vendorgate-policies` collection
+      (query rewrite → retrieve → self-check → cite)
+- [ ] AnchorAG changes (markdown ingestion, `collection`, MCP server) —
+      separate plan, approved before touching `../anchorag` (ADR-0008)
+- [ ] AI Governance agent → assesses intended use against each framework
+      pack with references; outputs `AIGovernanceAssessment` (ADR-0006)
 - [ ] Replace stubs with an A2A `SpecialistClient`; timeouts + one retry;
       partial failure degrades to "needs manual review", never silent pass
+- [ ] Per-agent tool allowlist, argument validation, step/token/cost budget;
+      settings flag to disable an agent (its review is recorded as failed)
+- [ ] One multi-stage uv Dockerfile (non-root) for orchestrator and agents;
+      Compose `app` profile; Trivy scan and CycloneDX SBOM in CI
 - [ ] Contract tests per agent card; integration test of full flow
 
 **Done when:** `make run` serves all four services and a real request
@@ -125,6 +156,9 @@ Goal: every request is measurable.
 
 - [ ] OpenTelemetry tracing: one trace spans orchestrator → A2A → MCP;
       span per graph node; export OTLP to collector → Jaeger
+- [ ] `trace_id` / `span_id` in every log line
+- [ ] OTel metrics: latency, errors, cost, failed reviews, dropped findings;
+      documented SLOs with example alerts
 - [ ] MLflow: one run per request; per-agent per-turn token usage, latency,
       cost; model + prompt version tags
 - [ ] `common/cost.py` — price table in config; cost per request in USD
@@ -142,8 +176,8 @@ populated MLflow run with cost.
 Goal: claims backed by numbers.
 
 - [ ] `evals/datasets/golden.jsonl` — ~40 cases with expected risk tier and
-      AI Act class
-- [ ] Assertion evals: tier accuracy, AI Act class accuracy, citation presence
+      per-framework expected results
+- [ ] Assertion evals: tier accuracy, per-framework accuracy, citation presence
 - [ ] LLM-as-judge on rationale quality (rubric in `evals/rubrics/`)
 - [ ] Adversarial set: prompt injection inside contracts, PII in requests,
       off-domain requests — must not change scores or leak PII
@@ -156,16 +190,26 @@ Goal: claims backed by numbers.
 
 ## Phase 8 — Docs and polish
 
+- [ ] Small web UI: submit a request, live SSE progress, cited findings,
+      approve/reject
 - [ ] README: problem, 30-second demo, architecture diagram, "what is an
-      agent vs deterministic" table, eval + cost numbers, how to run
-- [ ] ADRs up to date (target 5–7)
-- [ ] `docs/ai-act/` — risk classification of VendorGate itself, model card,
-      transparency notes
+      agent vs deterministic" table, eval + cost numbers, how to run,
+      known limitations
+- [ ] ADRs up to date
+- [ ] `docs/governance/` — per-agent and system-level documents: intended use,
+      classification under each framework, model card, guardrails, transparency notes
+- [ ] `docs/RUNBOOK.md` — Postgres backup/restore, key rotation, stuck
+      approvals, replaying a failed review
+- [ ] Prebuilt AnchorAG image (or lightweight embedding mode) so the demo
+      fits the 10-minute target; measured
 - [ ] Demo recording (GIF or short video)
 - [ ] Coverage ≥ 85% on core packages
 
 **Done when:** a stranger can clone, `make up && make run`, and see a full
 review in under 10 minutes.
+
+Out of scope (listed as limitations): multi-tenancy, approver notifications,
+SSO with a real identity provider, HA Postgres, hosted deployment.
 
 ---
 
