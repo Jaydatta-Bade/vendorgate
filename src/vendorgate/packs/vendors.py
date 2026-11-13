@@ -12,12 +12,12 @@ from pathlib import Path
 from pydantic import Field
 
 from vendorgate.domain.base import DomainModel
+from vendorgate.domain.documents import ReviewDocuments
 from vendorgate.domain.request import VendorRequest
 from vendorgate.packs.loading import DEFAULT_DATA_DIR, PackLoadError, load_yaml_model, read_text
 
 SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 _SLUG = re.compile(SLUG_PATTERN)
-MAX_DOCUMENT_CHARS = 200_000
 
 
 class VendorPack(DomainModel):
@@ -25,8 +25,7 @@ class VendorPack(DomainModel):
 
     slug: str = Field(pattern=SLUG_PATTERN)
     request: VendorRequest
-    contract_text: str = Field(min_length=1, max_length=MAX_DOCUMENT_CHARS)
-    security_summary: str = Field(min_length=1, max_length=MAX_DOCUMENT_CHARS)
+    documents: ReviewDocuments
 
 
 def list_vendor_slugs(data_dir: Path = DEFAULT_DATA_DIR) -> list[str]:
@@ -49,6 +48,8 @@ def load_vendor_pack(slug: str, data_dir: Path = DEFAULT_DATA_DIR) -> VendorPack
     return VendorPack(
         slug=slug,
         request=load_yaml_model(pack_dir / "request.yaml", VendorRequest),
-        contract_text=read_text(pack_dir / "contract.md"),
-        security_summary=read_text(pack_dir / "security.md"),
+        documents=ReviewDocuments(
+            contract_text=read_text(pack_dir / "contract.md"),
+            security_summary=read_text(pack_dir / "security.md"),
+        ),
     )

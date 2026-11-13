@@ -1,34 +1,20 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
+from tests.factories import vendor_request
 from vendorgate.domain import (
     DataCategory,
     Decision,
     DecisionOutcome,
+    Recommendation,
     RiskScore,
     RiskTier,
     VendorRequest,
 )
-
-
-def vendor_request(**overrides: Any) -> VendorRequest:
-    fields: dict[str, Any] = {
-        "requester": "mira.koenig@halden.example",
-        "vendor_name": "Tallyboard Ltd",
-        "product_name": "Tallyboard Teams",
-        "use_case": "Kanban boards for the internal tools team.",
-        "data_categories": {DataCategory.INTERNAL},
-        "declares_ai_use": False,
-        "user_count": 12,
-        "annual_cost": "2400.00",
-        "currency": "EUR",
-    }
-    return VendorRequest(**(fields | overrides))
 
 
 def test_request_gets_an_id_and_aware_submission_time() -> None:
@@ -71,7 +57,12 @@ def test_request_rejects_malformed_currency_code(currency: str) -> None:
 
 def test_risk_score_needs_a_reason() -> None:
     with pytest.raises(ValidationError, match="reasons"):
-        RiskScore(tier=RiskTier.LOW, reasons=(), rules_version="1")
+        RiskScore(
+            tier=RiskTier.LOW,
+            recommendation=Recommendation.APPROVE,
+            reasons=(),
+            rules_version="1",
+        )
 
 
 def test_approval_needs_no_comment() -> None:

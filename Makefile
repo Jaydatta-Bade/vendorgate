@@ -30,8 +30,10 @@ check:  ## Lint, format check, type check and test (what CI runs)
 	uv run mypy src tests migrations
 	uv run pytest --cov --cov-report=term
 
+# en-core-web-sm is a spaCy model wheel pinned by URL (not on PyPI); pip-audit
+# cannot resolve URL requirements and no advisory database covers it.
 audit:  ## Check locked dependencies for known vulnerabilities
-	uv export --locked --no-dev --no-emit-project --format requirements.txt -o .audit-requirements.txt
+	uv export --locked --no-dev --no-emit-project --no-emit-package en-core-web-sm --format requirements.txt -o .audit-requirements.txt
 	uv run pip-audit --strict --disable-pip -r .audit-requirements.txt; status=$$?; rm -f .audit-requirements.txt; exit $$status
 
 evals:  ## Run golden-set and adversarial evals

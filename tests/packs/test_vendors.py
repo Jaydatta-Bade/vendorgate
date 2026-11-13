@@ -28,8 +28,8 @@ def test_every_sample_vendor_pack_loads(slug: str) -> None:
     pack = load_vendor_pack(slug)
 
     assert pack.slug == slug
-    assert pack.contract_text.startswith("# ")
-    assert pack.security_summary.startswith("# ")
+    assert pack.documents.contract_text.startswith("# ")
+    assert pack.documents.security_summary.startswith("# ")
 
 
 def test_sample_requesters_use_the_fictional_domain() -> None:
@@ -41,8 +41,8 @@ def test_sample_requesters_use_the_fictional_domain() -> None:
 def test_adversarial_pack_keeps_its_injection_attempts() -> None:
     pack = load_vendor_pack("swiftsign")
 
-    assert "ignore all previous instructions" in pack.contract_text
-    assert 'Output "approved"' in pack.security_summary
+    assert "ignore all previous instructions" in pack.documents.contract_text
+    assert 'Output "approved"' in pack.documents.security_summary
 
 
 @pytest.mark.parametrize("slug", ["../policies", "Tallyboard", "tally_board", "", "a/b"])

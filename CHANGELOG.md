@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- LangGraph orchestrator (`vendorgate.orchestrator`): intake, structured
+  request parsing, parallel review fan-out with `Send`, aggregation,
+  deterministic scoring with a recommendation, and a human approval
+  `interrupt()` with resume. Specialists are stubs until Phase 5.
+- Guardrails (`vendorgate.guardrails`): Presidio PII redaction, prompt
+  injection heuristic, untrusted-text fencing, and specialist output
+  validation that drops and counts uncited findings.
+- Anthropic SDK request parser with versioned prompts (ADR-0010).
+- Checkpoint serializer restricted to VendorGate state types.
+- 80% coverage gate in `make check`.
+
 - Domain models (`vendorgate.domain`): vendor request (cost with an explicit
   ISO 4217 currency), cited review findings,
   the three specialist review results, risk score and decision, with closed

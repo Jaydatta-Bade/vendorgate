@@ -15,7 +15,7 @@ and hands a human a scored, cited summary to approve or reject.
  ┌──────▼──────────────────────────────────────────────┐
  │ Orchestrator  (FastAPI + LangGraph, :8000)           │
  │ intake → parse_request → fan-out → aggregate         │
- │ → score (rules) → route → approval (interrupt) → act │
+ │ → score (rules) → approval (interrupt) → act         │
  └───┬──────────────────┬──────────────────┬───────────┘
      │ A2A              │ A2A              │ A2A
 ┌────▼────────────┐ ┌───▼──────────────┐ ┌─▼─────────────────┐
@@ -29,13 +29,14 @@ and hands a human a scored, cited summary to approve or reject.
 
 | Component | Agent or code | Responsibility |
 |---|---|---|
-| `intake` | code | Validate input, attach caller identity |
-| `parse_request` | 1 LLM call | Structured extraction: vendor, intended use, data categories, users |
+| runner | code | Redact PII before the graph starts; validate decisions before resuming |
+| `intake` | code | Scan for prompt injection, initialise state (caller identity in Phase 4) |
+| `parse_request` | 1 LLM call | Structured extraction: summary, affected groups, automated decisions, open questions |
 | Contract Risk | agent (A2A) | Clause-level risk via ClauseLens tools |
 | Policy & Security | agent (A2A) | Agentic RAG over internal policies; cited gaps |
 | AI Governance | agent (A2A) | Intended use against EU AI Act, NIST AI RMF and ISO/IEC 42001 packs (ADR-0006) |
-| `aggregate` | code | Merge findings; mark missing reviews |
-| `score` | code | Deterministic rules → `RiskTier` (see ADR-0002) |
+| `aggregate` | code | Merge intake and review findings; dedupe; stable order |
+| `score` | code | Deterministic rules → `RiskScore` with tier and recommendation (ADR-0002) |
 | `approval` | HITL | `interrupt()`; approver resumes via API |
 | `act` | code | Record decision, emit event. Never runs unapproved |
 
@@ -45,16 +46,14 @@ and hands a human a scored, cited summary to approve or reject.
 flowchart TD
     START([START]) --> intake
     intake --> parse_request
-    parse_request -- "Send" --> contract_review
-    parse_request -- "Send" --> policy_review
-    parse_request -- "Send" --> ai_governance_review
+    parse_request -. "Send(ReviewTask)" .-> contract_review
+    parse_request -. "Send(ReviewTask)" .-> policy_review
+    parse_request -. "Send(ReviewTask)" .-> ai_governance_review
     contract_review --> aggregate
     policy_review --> aggregate
     ai_governance_review --> aggregate
     aggregate --> score
-    score -. "blocked → reject" .-> approval
-    score -. "review failed → manual review" .-> approval
-    score -. "low / medium / high" .-> approval
+    score --> approval
     approval -- "interrupt() / Command(resume)" --> act
     act --> END([END])
 ```
@@ -62,37 +61,57 @@ flowchart TD
 - The graph is a DAG: there are no cycles. Specialist retries live inside the
   `SpecialistClient`, not as graph edges.
 - `parse_request` fans out with `Send`; the three review branches run in
-  parallel and fan back in at `aggregate`.
+  parallel and fan back in at `aggregate`. `Send` is used for a fixed three
+  branches so that each specialist receives only its `ReviewTask`, never the
+  whole state.
+- `score` → `approval` is a plain edge. Every outcome goes to a human, so the
+  route is data (`RiskScore.recommendation`), not graph topology (ADR-0010).
 - `approval` pauses the run. The checkpoint is persisted (ADR-0003) and a
   later `Command(resume=...)` continues the same thread, possibly days later
   and after a restart.
-- A test in Phase 2 compares this diagram with
-  `graph.get_graph().draw_mermaid()` so the two cannot drift.
+- `tests/orchestrator/test_graph_diagram.py` compares this diagram's edges,
+  including which are `Send` edges, with the compiled graph, so the two
+  cannot drift.
 
 ## Graph state
 
 ```python
-class ReviewState(TypedDict):
-    request_id: str
-    caller: Caller  # sub, roles; set at intake
-    request: VendorRequest
+class ReviewState(TypedDict):  # vendorgate/orchestrator/state.py
+    graph_version: str
+    request: VendorRequest  # PII-redacted before the graph starts
+    documents: ReviewDocuments  # PII-redacted before the graph starts
+    intake_findings: list[ReviewFinding]
     parsed: ParsedRequest | None
-    findings: Annotated[list[ReviewFinding], operator.add]  # parallel merge
-    failed_reviews: Annotated[list[str], operator.add]
+    contract_review: ContractReview | None
+    policy_review: PolicyReview | None
+    ai_governance_review: AIGovernanceAssessment | None
+    failures: Annotated[list[StepFailure], operator.add]
+    dropped_findings: Annotated[int, operator.add]
+    findings: list[ReviewFinding]  # merged and ordered by aggregate
     score: RiskScore | None
     decision: Decision | None
 ```
 
-Parallel review branches only append to `findings` / `failed_reviews`;
-the reducer makes ordering irrelevant.
+- Each review branch writes its own key, so parallel branches never write
+  the same value. Only `failures` and `dropped_findings`, which several
+  branches can write, use reducers.
+- Dependencies (parser, specialist client, limits) are passed per run as
+  `Runtime[ReviewContext]`, not stored in state.
+- Checkpoints use a serializer that only rebuilds VendorGate's own state
+  types (`orchestrator/checkpoint.py`).
+- Redaction runs in `orchestrator/runner.py` before `invoke`, because
+  LangGraph checkpoints the input before the first node runs. A test checks
+  that no checkpoint holds raw PII.
 
 ## Routing
 
-| Score | Path |
+`score` sets `RiskScore.recommendation`; every path continues to `approval`.
+
+| Rules outcome | Recommendation |
 |---|---|
-| `blocked` (prohibited AI use, hard policy violation) | reject recommendation → approval |
-| any review failed | `needs_manual_review` → approval |
-| `low` / `medium` / `high` | approval with recommendation |
+| `blocked` (critical finding or EU AI Act prohibited use) | reject |
+| a step failed, suspected injection, or cost in another currency | manual review |
+| `low` / `medium` / `high` otherwise | approve, with the tier and reasons |
 
 Every path ends at a human. Nothing is auto-approved.
 
@@ -150,7 +169,10 @@ role and `caller.sub != request.requester`. See ADR-0004.
 
 Controls are enforced in code, not prompts. See ADR-0007 for the full table.
 
-- PII is redacted before any LLM call and never logged.
+- PII is redacted before any LLM call or checkpoint and never logged.
+  Requester free text gets name detection plus pattern recognizers; vendor
+  documents get pattern recognizers only, because the small spaCy model
+  mislabels terms such as "AES-256" as names.
 - Vendor documents are untrusted data: fenced in prompts, scanned for
   injection attempts, and unable to set the tier because scoring is rules-only.
 - Every agent output is schema-validated; findings without a verified citation
@@ -168,7 +190,13 @@ Controls are enforced in code, not prompts. See ADR-0007 for the full table.
 
 ## Failure handling
 
-- Specialist timeout or error → one retry → recorded in `failed_reviews`;
-  the request continues and is flagged for manual review.
+- Specialist timeout, error or unusable payload → recorded in `failures`;
+  the request continues and is flagged for manual review. The real A2A
+  client adds one retry (Phase 5).
+- Request parsing failure → recorded in `failures`; the reviews still run on
+  the structured request.
+- Decisions are validated before resuming (`runner.submit_decision`):
+  LangGraph keeps a resume value with the checkpoint, so a bad value would be
+  replayed. The `approval` node checks again as defence in depth.
 - Prompt injection in vendor documents is treated as data. Scores come from
   structured findings + rules, so injected text cannot set the tier directly.

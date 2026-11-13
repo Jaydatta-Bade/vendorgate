@@ -3,11 +3,12 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import HttpUrl, PostgresDsn, SecretStr, field_validator
+from pydantic import AliasChoices, Field, HttpUrl, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 type AppEnv = Literal["dev", "test", "prod"]
 type LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+type Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
 class Settings(BaseSettings):
@@ -28,6 +29,26 @@ class Settings(BaseSettings):
     database_url: SecretStr
     mlflow_tracking_uri: HttpUrl = HttpUrl("http://localhost:5000")
     otel_exporter_otlp_endpoint: HttpUrl = HttpUrl("http://localhost:4317")
+
+    # LLM access. The model has no default so a model name never lives in
+    # code; only the orchestrator needs it, so tooling like migrations runs
+    # without it. Without an API key the SDK falls back to its own credential
+    # resolution (`ant auth login`). The key may use the standard
+    # ANTHROPIC_API_KEY name, including in .env.
+    llm_model: str | None = None
+    llm_effort: Effort = "low"
+    llm_max_tokens: int = Field(default=4_096, ge=256)
+    llm_timeout_s: float = Field(default=60.0, gt=0)
+    # The pydantic mypy plugin flags any AliasChoices as a dynamic alias,
+    # even on an optional field like this one.
+    anthropic_api_key: SecretStr | None = Field(  # type: ignore[pydantic-alias]
+        None, validation_alias=AliasChoices("VENDORGATE_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
+    )
+    parse_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
+
+    review_timeout_s: float = Field(default=120.0, gt=0)
+    # Currency the procurement policy's spend thresholds are written in.
+    policy_currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
 
     @field_validator("database_url")
     @classmethod

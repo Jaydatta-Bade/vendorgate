@@ -46,8 +46,13 @@ class AIRiskLevel(StrEnum):
 
 
 class ReviewKind(StrEnum):
-    """Specialist review that produced a finding."""
+    """Review that produced a finding.
 
+    `intake` covers the orchestrator's own deterministic checks, such as the
+    prompt-injection scan, which run before any specialist.
+    """
+
+    INTAKE = "intake"
     CONTRACT = "contract"
     POLICY = "policy"
     AI_GOVERNANCE = "ai_governance"
@@ -72,6 +77,23 @@ class DataCategory(StrEnum):
     PERSONAL = "personal"
     SENSITIVE_PERSONAL = "sensitive_personal"
     FINANCIAL = "financial"
+
+
+class AffectedGroup(StrEnum):
+    """People whose data or outcomes the tool would touch."""
+
+    EMPLOYEES = "employees"
+    JOB_CANDIDATES = "job_candidates"
+    CUSTOMERS = "customers"
+    GENERAL_PUBLIC = "general_public"
+
+
+class Recommendation(StrEnum):
+    """What the rules suggest to the approver. The human still decides."""
+
+    APPROVE = "approve"
+    REJECT = "reject"
+    MANUAL_REVIEW = "manual_review"
 
 
 class DecisionOutcome(StrEnum):

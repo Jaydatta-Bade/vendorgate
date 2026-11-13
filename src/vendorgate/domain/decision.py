@@ -6,17 +6,19 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, model_validator
 
 from vendorgate.domain.base import DomainModel, utc_now
-from vendorgate.domain.enums import DecisionOutcome, RiskTier
+from vendorgate.domain.enums import DecisionOutcome, Recommendation, RiskTier
 
 
 class RiskScore(DomainModel):
     """Tier computed by the deterministic rules (ADR-0002).
 
     `reasons` lists the rules that fired, so an approver can see why. A failed
-    specialist review sets `manual_review_required` instead of failing the request.
+    step or an injection attempt sets `manual_review_required` instead of
+    failing the request.
     """
 
     tier: RiskTier
+    recommendation: Recommendation
     reasons: tuple[str, ...] = Field(min_length=1)
     rules_version: str = Field(min_length=1, max_length=50)
     manual_review_required: bool = False

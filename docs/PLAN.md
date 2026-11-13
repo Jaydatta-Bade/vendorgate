@@ -55,23 +55,30 @@ Goal: the shapes everything else depends on.
 
 Goal: the full LangGraph spine works end to end with fake specialists.
 
-- [ ] `orchestrator/state.py` — typed state with a `graph_version`; findings
-      list uses a reducer so parallel branches merge correctly
-- [ ] Nodes: `intake` (validate) → `parse_request` (single structured LLM
-      call) → fan-out with `Send` to 3 review nodes → `aggregate` →
-      `score` (deterministic) → `route` (conditional edge)
-- [ ] Routing: low → auto-approve recommendation still goes to human;
-      blocked → reject path; everything else → approval
-- [ ] `orchestrator/rules.py` — pure-function risk scoring, fully unit tested
-- [ ] Review nodes call a `SpecialistClient` protocol; stub implementation
-      returns canned findings
-- [ ] LLM provider and model names from settings; prompts as versioned files
-      (`prompts/<component>/vN.md`); temperature 0
-- [ ] `guardrails/` — input limits, Presidio PII redaction, untrusted-text
-      fencing, injection heuristic, output schema validation (ADR-0007)
-- [ ] Graph unit tests per route (low/high/blocked); test that the compiled
-      graph's Mermaid matches `docs/ARCHITECTURE.md`
-- [ ] Coverage gate in CI (80%)
+- [x] `orchestrator/state.py` — typed state with a `graph_version`; each
+      review branch writes its own key, and `failures` / `dropped_findings`
+      use reducers so parallel branches merge correctly
+- [x] Nodes: `intake` (injection scan) → `parse_request` (single structured
+      LLM call) → fan-out with `Send` to 3 review nodes → `aggregate` →
+      `score` (deterministic) → `approval` (`interrupt()`) → `act`
+- [x] Routing as data (ADR-0010): `score` sets a recommendation — reject for
+      blocked, manual review for failures, injection or another currency,
+      approve otherwise — and every path goes to a human
+- [x] `orchestrator/rules.py` — pure-function risk scoring, 100% branch coverage
+- [x] Review nodes call a `SpecialistClient` protocol; stub implementation
+      returns canned payloads, validated by the output guardrail
+- [x] LLM model and settings from config; prompts as versioned files
+      (`prompts/<component>/vN.md`); no sampling parameters (current Claude
+      models reject them — ADR-0010)
+- [x] `guardrails/` — Presidio PII redaction (before the graph, so
+      checkpoints hold no raw PII), untrusted-text fencing, injection
+      heuristic, output schema validation (ADR-0007); input size limits live
+      on the domain models
+- [x] Checkpoint serializer allowlists VendorGate state types
+- [x] Graph tests per route (low/high/blocked/manual review/injection/parse
+      failure/timeout) through `interrupt` and resume; test that the compiled
+      graph's edges match `docs/ARCHITECTURE.md`
+- [x] Coverage gate in CI (80%)
 
 **Done when:** a request runs through the compiled graph to a decision point
 with stubs; rules have 100% branch coverage; each guardrail has a test proving
@@ -83,9 +90,8 @@ it blocks.
 
 Goal: real approvals that survive restarts, with an audit trail.
 
-- [ ] Postgres checkpointer (`AsyncPostgresSaver`); tables created in a migration step
-- [ ] `approval` node uses `interrupt()` with a clear approval payload
-      (summary, findings, score, recommended action)
+- [ ] Postgres checkpointer (`AsyncPostgresSaver`) with `checkpoint_serializer()`;
+      tables created in a migration step (the `approval` interrupt exists since Phase 2)
 - [ ] FastAPI under `/v1`: `POST /requests`, `GET /requests/{id}`,
       `POST /requests/{id}/decision` (resumes with `Command(resume=...)`)
 - [ ] Contract upload (text, PDF via `asyncio.to_thread`, URL) with size and page limits

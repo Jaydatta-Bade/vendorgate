@@ -8,19 +8,7 @@ from vendorgate.common.config import Settings, get_settings
 DSN = "postgresql://vendorgate:s3cret@localhost:5432/vendorgate"
 
 
-@pytest.fixture(autouse=True)
-def isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Keep a developer's .env and shell variables out of these tests."""
-    monkeypatch.chdir(tmp_path)
-    for name in (
-        "VENDORGATE_APP_ENV",
-        "VENDORGATE_LOG_LEVEL",
-        "VENDORGATE_LOG_JSON",
-        "VENDORGATE_DATABASE_URL",
-        "VENDORGATE_MLFLOW_TRACKING_URI",
-        "VENDORGATE_OTEL_EXPORTER_OTLP_ENDPOINT",
-    ):
-        monkeypatch.delenv(name, raising=False)
+pytestmark = pytest.mark.usefixtures("isolated_env")
 
 
 def test_defaults_apply_when_only_database_url_is_set(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,3 +78,34 @@ def test_get_settings_reads_environment_once(monkeypatch: pytest.MonkeyPatch) ->
         assert first.app_env == "dev"
     finally:
         get_settings.cache_clear()
+
+
+def test_llm_defaults_to_low_effort_and_no_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("VENDORGATE_DATABASE_URL", DSN)
+
+    settings = Settings()
+
+    assert settings.llm_model is None
+    assert settings.llm_effort == "low"
+    assert settings.policy_currency == "EUR"
+
+
+def test_rejects_unknown_effort(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VENDORGATE_DATABASE_URL", DSN)
+    monkeypatch.setenv("VENDORGATE_LLM_EFFORT", "extreme")
+
+    with pytest.raises(ValidationError, match="llm_effort"):
+        Settings()
+
+
+@pytest.mark.parametrize("name", ["VENDORGATE_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"])
+def test_reads_anthropic_key_under_either_name(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv("VENDORGATE_DATABASE_URL", DSN)
+    monkeypatch.setenv(name, "test-key")
+
+    key = Settings().anthropic_api_key
+
+    assert key is not None
+    assert key.get_secret_value() == "test-key"

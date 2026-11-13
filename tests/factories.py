@@ -7,12 +7,14 @@ from vendorgate.domain import (
     AIRiskLevel,
     Citation,
     CitationSource,
+    DataCategory,
     FindingCategory,
     Framework,
     FrameworkResult,
     ReviewFinding,
     ReviewKind,
     Severity,
+    VendorRequest,
 )
 
 
@@ -58,3 +60,18 @@ def assessment(**overrides: Any) -> AIGovernanceAssessment:
         "results": framework_results(*Framework),
     }
     return AIGovernanceAssessment(**(fields | overrides))
+
+
+def vendor_request(**overrides: Any) -> VendorRequest:
+    fields: dict[str, Any] = {
+        "requester": "mira.koenig@halden.example",
+        "vendor_name": "Tallyboard Ltd",
+        "product_name": "Tallyboard Teams",
+        "use_case": "Kanban boards for the internal tools team.",
+        "data_categories": {DataCategory.INTERNAL},
+        "declares_ai_use": False,
+        "user_count": 12,
+        "annual_cost": "2400.00",
+        "currency": "EUR",
+    }
+    return VendorRequest(**(fields | overrides))
