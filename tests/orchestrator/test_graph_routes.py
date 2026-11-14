@@ -12,6 +12,7 @@ from tests.factories import finding, governance_finding
 from tests.orchestrator.conftest import (
     FakeParser,
     IdentityRedactor,
+    RecordingRecorder,
     RecordingSpecialists,
     approve,
     make_context,
@@ -26,10 +27,12 @@ from vendorgate.domain import (
     RiskTier,
     Severity,
 )
+from vendorgate.orchestrator import runner
 from vendorgate.orchestrator.context import ReviewContext
 from vendorgate.orchestrator.graph import ReviewGraph
 from vendorgate.orchestrator.runner import (
     DecisionNotExpectedError,
+    IncompatibleGraphVersionError,
     start_review,
     submit_decision,
 )
@@ -261,3 +264,52 @@ async def test_approval_node_rejects_an_unexplained_rejection(graph: ReviewGraph
         await graph.ainvoke(Command(resume=unexplained), config=config, context=context)
 
     assert (await graph.aget_state(config)).values["decision"] is None
+
+
+async def test_act_records_the_decision_with_what_produced_it(graph: ReviewGraph) -> None:
+    pack = load_vendor_pack("tallyboard")
+    recorder = RecordingRecorder()
+    context = make_context(recorder=recorder)
+    await run(graph, pack, context)
+
+    decision = approve(pack.request)
+    await submit_decision(graph, decision=decision, context=context)
+
+    recorded, score, versions = recorder.decisions[pack.request.request_id]
+    assert recorded == decision
+    assert score.tier is RiskTier.LOW
+    assert versions == {
+        "llm_model": "test-model",
+        "parse_prompt": "v1",
+        "graph": GRAPH_VERSION,
+        "rules": score.rules_version,
+    }
+
+
+async def test_run_paused_under_a_resumable_older_version_completes(
+    graph: ReviewGraph, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pack = load_vendor_pack("tallyboard")
+    context = make_context()
+    await run(graph, pack, context)
+    # The next release bumps the version and still lists this one.
+    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({GRAPH_VERSION, "2"}))
+
+    done = await submit_decision(graph, decision=approve(pack.request), context=context)
+
+    assert done["decision"].outcome is DecisionOutcome.APPROVED
+
+
+async def test_run_paused_under_a_dropped_version_is_not_resumed(
+    graph: ReviewGraph, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pack = load_vendor_pack("tallyboard")
+    context = make_context()
+    await run(graph, pack, context)
+    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"2"}))
+
+    with pytest.raises(IncompatibleGraphVersionError, match="graph version '1'"):
+        await submit_decision(graph, decision=approve(pack.request), context=context)
+
+    config: RunnableConfig = {"configurable": {"thread_id": str(pack.request.request_id)}}
+    assert (await graph.aget_state(config)).next == ("approval",)

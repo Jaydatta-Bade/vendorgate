@@ -22,4 +22,5 @@ Use LangGraph's async Postgres checkpointer. The approval node calls
 
 - Pending approvals are durable and inspectable.
 - The same pattern maps directly to HANA-persisted checkpoints on SAP BTP.
-- Requires migrations/setup for checkpoint tables in Phase 3.
+- Checkpoint tables are created by `make migrate` (`vendorgate setup-checkpoints`),
+  not at app start. See ADR-0012 for how the API drives runs.

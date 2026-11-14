@@ -47,8 +47,22 @@ class Settings(BaseSettings):
     parse_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
 
     review_timeout_s: float = Field(default=120.0, gt=0)
+    max_concurrent_reviews: int = Field(default=4, ge=1)
     # Currency the procurement policy's spend thresholds are written in.
     policy_currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
+
+    db_pool_min_size: int = Field(default=1, ge=1)
+    db_pool_max_size: int = Field(default=10, ge=1)
+
+    # API limits. A PDF's extracted text must also fit ReviewDocuments' limit.
+    max_body_bytes: int = Field(default=10_000_000, ge=1_000)
+    max_pdf_pages: int = Field(default=200, ge=1)
+    events_poll_interval_s: float = Field(default=0.5, gt=0)
+    events_max_duration_s: float = Field(default=900.0, gt=0)
+    shutdown_grace_s: float = Field(default=20.0, ge=0)
+
+    # Days after a decision before contract and security-summary text is purged.
+    contract_retention_days: int = Field(default=90, ge=1)
 
     @field_validator("database_url")
     @classmethod

@@ -53,12 +53,14 @@ uv installs Python 3.14 if you don't have it.
 cp .env.example .env
 make setup   # create .venv, install dependencies and git hooks
 make up      # Postgres + pgvector, MLflow, OTel collector, Jaeger
-make migrate # apply database migrations
-make check   # lint, type check, tests
+make migrate # apply database migrations and LangGraph checkpoint tables
+make check   # lint, type check, tests (integration tests start their own Postgres in Docker)
+make run     # orchestrator API on http://localhost:8000
 ```
 
 | Service | URL |
 |---|---|
+| Orchestrator API docs | http://localhost:8000/docs |
 | MLflow | http://localhost:5000 |
 | Jaeger UI | http://localhost:16686 |
 
@@ -68,7 +70,23 @@ If a port is already taken (a local Postgres on 5432, or macOS AirPlay
 Receiver on 5000), set the matching `*_HOST_PORT` in `.env` and update the
 URLs above it.
 
-The orchestrator and agents arrive in later phases; see
+### Try a review
+
+Submit a sample request, wait for the review to pause, then decide on it:
+
+```bash
+uv run python -c "import json; from vendorgate.packs import load_vendor_pack as l; p = l('hirelens'); print(json.dumps({'request': p.request.model_dump(mode='json', exclude={'request_id', 'submitted_at'}), 'documents': p.documents.model_dump(mode='json')}))" > /tmp/hirelens.json
+curl -s -X POST localhost:8000/v1/requests -H 'content-type: application/json' --data @/tmp/hirelens.json
+curl -N localhost:8000/v1/requests/<request_id>/events     # progress as Server-Sent Events
+curl -s localhost:8000/v1/requests/<request_id>             # score and findings once awaiting_decision
+curl -s -X POST localhost:8000/v1/requests/<request_id>/decision -H 'content-type: application/json' \
+  -d '{"outcome": "approved", "approver": "lena.approver@halden.example"}'
+```
+
+Current limits: the API has no authentication until Phase 4 and listens on
+localhost only; the three specialist reviews are stubs until Phase 5, so
+findings come only from the intake injection scan. `make purge` deletes
+document text past `VENDORGATE_CONTRACT_RETENTION_DAYS`. See
 [`docs/PLAN.md`](docs/PLAN.md).
 
 ## License

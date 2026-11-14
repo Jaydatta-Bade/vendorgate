@@ -90,24 +90,28 @@ it blocks.
 
 Goal: real approvals that survive restarts, with an audit trail.
 
-- [ ] Postgres checkpointer (`AsyncPostgresSaver`) with `checkpoint_serializer()`;
-      tables created in a migration step (the `approval` interrupt exists since Phase 2)
-- [ ] FastAPI under `/v1`: `POST /requests`, `GET /requests/{id}`,
+- [x] Postgres checkpointer (`AsyncPostgresSaver`) with `checkpoint_serializer()`;
+      tables created by `make migrate` (the `approval` interrupt exists since Phase 2)
+- [x] FastAPI under `/v1`: `POST /requests`, `GET /requests/{id}`,
       `POST /requests/{id}/decision` (resumes with `Command(resume=...)`)
-- [ ] Contract upload (text, PDF via `asyncio.to_thread`, URL) with size and page limits
-- [ ] Final `act` node is deterministic: writes the decision and an
+- [x] Contract upload (text, or PDF via `asyncio.to_thread`) with size and page limits.
+      Upload by URL moved to Phase 8 (needs SSRF protection)
+- [x] Final `act` node is deterministic: writes the decision and an
       append-only `audit_events` row in one transaction; never runs without an approval
-- [ ] `Idempotency-Key` on `POST /requests`; concurrent decisions on the same
+- [x] `Idempotency-Key` on `POST /requests`; concurrent decisions on the same
       request → one succeeds, the other gets 409
-- [ ] RFC 9457 problem+json errors, body size limits, rate limiting,
-      `/healthz` and `/readyz`, graceful shutdown
-- [ ] Contract retention period and purge job
-- [ ] SSE endpoint streaming progress events (for chat-style UX)
-- [ ] testcontainers Postgres for integration tests
-- [ ] Test: start request → kill app → restart → resume approval → completes
-- [ ] Test: a pending approval created under the previous `graph_version` resumes after an upgrade (ADR on state versioning)
+- [x] RFC 9457 problem+json errors, body size limits, `/healthz` and
+      `/readyz`, graceful shutdown. Rate limiting moved to Phase 4 (per caller)
+- [x] Contract retention period and purge job (`make purge`)
+- [x] SSE endpoint streaming progress events (for chat-style UX)
+- [x] testcontainers Postgres for integration tests
+- [x] Test: start request → stop app → restart → resume approval → completes
+- [x] Test: a pending approval created under the previous `graph_version` resumes after an upgrade (ADR-0011)
 
 **Done when:** the restart-and-resume and double-decision tests pass.
+
+Decisions: ADR-0011 (graph state versioning), ADR-0012 (API execution model:
+admission record, background runs, audit log as event log; single instance).
 
 ---
 
@@ -119,7 +123,10 @@ Goal: authorization runs as the human, not the service.
 - [ ] Caller identity stored in a `ContextVar` and in graph state
 - [ ] Only users with `approver` role (and not the requester) can resume an
       approval
-- [ ] `GET /requests/{id}` limited to the requester, approvers and admins
+- [ ] `GET /requests/{id}` and its event stream limited to the requester,
+      approvers and admins
+- [ ] Rate limiting per caller (`sub`) on submissions and decisions
+- [ ] Decision `approver` taken from the token, not the request body
 - [ ] Identity forwarded on every outbound A2A/MCP call (header), plus a
       short-lived service token with a per-agent audience
 - [ ] Tests: requester can't self-approve; missing role → 403; other users
@@ -199,6 +206,9 @@ Goal: claims backed by numbers.
 
 - [ ] Small web UI: submit a request, live SSE progress, cited findings,
       approve/reject
+- [ ] Contract upload by URL, with SSRF protection: HTTPS only, private and
+      link-local addresses refused (checked after DNS resolution and on every
+      redirect), size cap and timeout
 - [ ] README: problem, 30-second demo, architecture diagram, "what is an
       agent vs deterministic" table, eval + cost numbers, how to run,
       known limitations

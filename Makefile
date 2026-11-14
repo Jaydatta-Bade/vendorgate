@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down migrate run test check audit evals
+.PHONY: help setup up down migrate purge run test check audit evals
 
 help:  ## List targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-8s %s\n", $$1, $$2}'
@@ -14,12 +14,17 @@ up:  ## Start infra: Postgres + pgvector, MLflow, OTel collector, Jaeger
 down:  ## Stop infra (data volumes are kept)
 	docker compose down
 
-migrate:  ## Apply database migrations (needs `make up`)
+migrate:  ## Apply database migrations and LangGraph checkpoint tables (needs `make up`)
 	uv run alembic upgrade head
+	uv run vendorgate setup-checkpoints
 
-run:  ## Run orchestrator and agents
-	@echo "make run: the orchestrator and agents arrive in Phase 3 and Phase 5 (see docs/PLAN.md)." >&2
-	@exit 1
+purge:  ## Delete document text of requests past the retention period
+	uv run vendorgate purge
+
+# Binds to localhost only: the API has no authentication until Phase 4.
+# The specialist agents arrive in Phase 5; until then reviews use stubs.
+run:  ## Run the orchestrator API on :8000 (needs `make up` and `make migrate`)
+	uv run uvicorn vendorgate.api.app:create_app --factory --host 127.0.0.1 --port 8000
 
 test:  ## Run tests with coverage
 	uv run pytest --cov --cov-report=term

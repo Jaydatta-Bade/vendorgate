@@ -25,9 +25,12 @@ from vendorgate.domain import (
 )
 from vendorgate.domain.base import DomainModel
 
-# Bump when state shape or node semantics change, so a run paused at
-# approval can be checked for compatibility before it resumes (Phase 3).
+# Bump when state shape or node semantics change (ADR-0011). A run paused at
+# approval resumes only if the version it started under is listed in
+# RESUMABLE_GRAPH_VERSIONS; keep the previous version there while the new
+# code can still finish its runs.
 GRAPH_VERSION = "1"
+RESUMABLE_GRAPH_VERSIONS = frozenset({GRAPH_VERSION})
 
 
 class StepFailure(DomainModel):

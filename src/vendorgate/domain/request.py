@@ -18,8 +18,8 @@ CURRENCY_CODE_PATTERN = r"^[A-Z]{3}$"
 type HttpUrlString = Annotated[str, AfterValidator(lambda value: str(HttpUrl(value)))]
 
 
-class VendorRequest(DomainModel):
-    """A request to adopt a SaaS or AI tool.
+class VendorRequestDraft(DomainModel):
+    """What a requester submits: everything except the id and timestamp the system assigns.
 
     `declares_ai_use` is the requester's own answer. The AI Governance agent
     decides independently whether the tool is an AI system.
@@ -29,7 +29,6 @@ class VendorRequest(DomainModel):
     left to a human.
     """
 
-    request_id: UUID = Field(default_factory=uuid4)
     requester: str = Field(min_length=1, max_length=200)
     vendor_name: str = Field(min_length=1, max_length=200)
     product_name: str = Field(min_length=1, max_length=200)
@@ -40,4 +39,10 @@ class VendorRequest(DomainModel):
     user_count: int = Field(ge=1, le=1_000_000)
     annual_cost: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     currency: str = Field(pattern=CURRENCY_CODE_PATTERN)
+
+
+class VendorRequest(VendorRequestDraft):
+    """A request to adopt a SaaS or AI tool, as admitted for review."""
+
+    request_id: UUID = Field(default_factory=uuid4)
     submitted_at: AwareDatetime = Field(default_factory=utc_now)

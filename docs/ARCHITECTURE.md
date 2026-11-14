@@ -29,7 +29,10 @@ and hands a human a scored, cited summary to approve or reject.
 
 | Component | Agent or code | Responsibility |
 |---|---|---|
-| runner | code | Redact PII before the graph starts; validate decisions before resuming |
+| API (`vendorgate.api`) | code | `/v1` routes, problem+json errors, body limit, SSE progress |
+| `ReviewWorker` | code | Run threads in the background, record progress, recover after restarts (ADR-0012) |
+| runner | code | Redact PII before the graph starts; validate decisions and graph version before resuming |
+| store (`vendorgate.store`) | code | `requests`, `decisions`, append-only `audit_events` in Postgres |
 | `intake` | code | Scan for prompt injection, initialise state (caller identity in Phase 4) |
 | `parse_request` | 1 LLM call | Structured extraction: summary, affected groups, automated decisions, open questions |
 | Contract Risk | agent (A2A) | Clause-level risk via ClauseLens tools |
@@ -38,7 +41,7 @@ and hands a human a scored, cited summary to approve or reject.
 | `aggregate` | code | Merge intake and review findings; dedupe; stable order |
 | `score` | code | Deterministic rules → `RiskScore` with tier and recommendation (ADR-0002) |
 | `approval` | HITL | `interrupt()`; approver resumes via API |
-| `act` | code | Record decision, emit event. Never runs unapproved |
+| `act` | code | Write the decision, its audit row and final status in one transaction. Never runs unapproved |
 
 ## Graph
 
@@ -103,6 +106,30 @@ class ReviewState(TypedDict):  # vendorgate/orchestrator/state.py
   LangGraph checkpoints the input before the first node runs. A test checks
   that no checkpoint holds raw PII.
 
+## Request lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> running: POST /v1/requests (row inserted, then run started)
+    running --> awaiting_decision: graph pauses at approval
+    running --> failed: unexpected error, or lost before first checkpoint
+    awaiting_decision --> deciding: POST decision claims the request
+    deciding --> decided: act commits decision + audit row
+    deciding --> awaiting_decision: decision refused before resume
+    decided --> [*]
+    failed --> [*]
+```
+
+- Every transition is a conditional `UPDATE`, so a second concurrent decision
+  finds the request already `deciding` and gets 409 (ADR-0012).
+- Each transition and each finished graph step appends to `audit_events`,
+  which a trigger keeps append-only. The SSE endpoint streams that table.
+- On start-up the worker resumes requests left `running` or `deciding` from
+  their last checkpoint (`durability="sync"`). One instance per database
+  until runs are leased.
+- A paused run resumes only if its `graph_version` is in
+  `RESUMABLE_GRAPH_VERSIONS` (ADR-0011).
+
 ## Routing
 
 `score` sets `RiskScore.recommendation`; every path continues to `approval`.
@@ -133,11 +160,13 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
 
 ## Data sources
 
-- **Contracts** arrive with each request (text, PDF or URL). The orchestrator
-  extracts text (PDF parsing off the event loop), stores it with the request,
-  and passes it to the Contract Risk agent. ClauseLens segments and verifies
-  spans in memory and retains nothing. Stored contracts follow a retention
-  period and purge job (Phase 3).
+- **Contracts** arrive with each request as text or as an uploaded PDF or
+  text file (upload by URL is Phase 8). PDF text is extracted off the event
+  loop with page and size limits. After redaction the text is stored only in
+  the review's checkpoints and passed to the Contract Risk agent. ClauseLens
+  segments and verifies spans in memory and retains nothing. `make purge`
+  deletes a finished request's checkpoints after `contract_retention_days`;
+  the request, decision and audit rows hold no document text.
 - **Policies** are company documents in `data/policies/`, ingested once into
   AnchorAG's `vendorgate-policies` collection and retrieved through its MCP
   `search` tool.
@@ -150,8 +179,12 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
   boundary: `VendorRequest`, cited `ReviewFinding`s, `ContractReview`,
   `PolicyReview`, `AIGovernanceAssessment`, `RiskScore` and `Decision`.
   Models are frozen, reject unknown fields, and use closed enums (ADR-0009).
-- **Orchestrator API** — `POST /requests`, `GET /requests/{id}`,
-  `GET /requests/{id}/events` (SSE), `POST /requests/{id}/decision`.
+- **Orchestrator API** — `POST /v1/requests` (JSON, `202` + `Location`,
+  optional `Idempotency-Key`), `POST /v1/requests/upload` (multipart),
+  `GET /v1/requests/{id}`, `GET /v1/requests/{id}/events` (SSE, resumable with
+  `Last-Event-ID`), `POST /v1/requests/{id}/decision`, `/healthz`, `/readyz`.
+  Errors are RFC 9457 `application/problem+json`; validation errors never
+  echo the submitted input. No authentication until Phase 4.
 - **A2A** — each specialist publishes an agent card at
   `/.well-known/agent.json` with one skill; input is a JSON part with the
   parsed request; output is a `ReviewFinding` list as a data part. Streaming
@@ -190,6 +223,10 @@ Controls are enforced in code, not prompts. See ADR-0007 for the full table.
 
 ## Failure handling
 
+- Process stopped mid-run → the run continues from its last checkpoint at the
+  next start-up; stopped before the first checkpoint → `failed`, resubmit.
+- Unexpected error inside a run → request `failed` with the error type and
+  message in its audit trail; nothing is retried automatically.
 - Specialist timeout, error or unusable payload → recorded in `failures`;
   the request continues and is flagged for manual review. The real A2A
   client adds one retry (Phase 5).

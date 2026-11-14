@@ -8,6 +8,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Orchestrator API (`vendorgate.api`) under `/v1`: submit (JSON or PDF/text
+  upload) with `Idempotency-Key`, read, decide, and progress as Server-Sent
+  Events; RFC 9457 errors, body size limit, `/healthz` and `/readyz`.
+- Durable reviews: Postgres checkpointer on a shared pool, background
+  `ReviewWorker` with restart recovery and graceful shutdown, and a guarded
+  request status so concurrent decisions get 409 (ADR-0012).
+- `requests`, `decisions` and append-only `audit_events` tables (migration
+  0002); `act` writes the decision and audit row in one transaction.
+- Graph version check before resuming a paused review (ADR-0011).
+- Retention purge (`make purge`) and `vendorgate` CLI; `make migrate` also
+  creates the checkpoint tables; `make run` starts the API.
+- Integration tests on a throwaway Postgres via testcontainers.
+
 - LangGraph orchestrator (`vendorgate.orchestrator`): intake, structured
   request parsing, parallel review fan-out with `Send`, aggregation,
   deterministic scoring with a recommendation, and a human approval

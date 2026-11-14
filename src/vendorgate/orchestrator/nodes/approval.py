@@ -2,10 +2,12 @@
 
 from typing import Any
 
+from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
 from vendorgate.common.logging import get_logger
 from vendorgate.domain import Decision
+from vendorgate.orchestrator.context import ReviewContext
 from vendorgate.orchestrator.state import ReviewState
 
 log = get_logger(__name__)
@@ -38,15 +40,21 @@ def approval(state: ReviewState) -> dict[str, Any]:
     return {"decision": decision}
 
 
-def act(state: ReviewState) -> dict[str, Any]:
-    """Record the human decision.
+async def act(state: ReviewState, *, runtime: Runtime[ReviewContext]) -> dict[str, Any]:
+    """Record the human decision with its audit entry in one transaction.
 
-    Only reachable after `approval` returned a valid decision. Phase 3 adds
-    the append-only audit write in the same transaction.
+    Only reachable after `approval` returned a valid decision. The recorder
+    is idempotent, so replaying this step after a crash writes nothing twice.
     """
-    decision = state["decision"]
-    if decision is None:
-        raise RuntimeError("act reached without a decision")
+    decision, score = state["decision"], state["score"]
+    if decision is None or score is None:
+        raise RuntimeError("act reached without a decision and score")
+    versions = {
+        **runtime.context.versions,
+        "graph": state["graph_version"],
+        "rules": score.rules_version,
+    }
+    await runtime.context.recorder.record_decision(decision, score, versions)
     log.info(
         "decision_recorded",
         request_id=str(decision.request_id),

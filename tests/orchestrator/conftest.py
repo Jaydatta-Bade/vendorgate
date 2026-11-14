@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from typing import Any
+from uuid import UUID
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
@@ -10,6 +11,7 @@ from vendorgate.domain import (
     ParsedRequest,
     ReviewKind,
     ReviewTask,
+    RiskScore,
     VendorRequest,
 )
 from vendorgate.guardrails import TextKind
@@ -32,6 +34,18 @@ class FakeParser:
         if self._error:
             raise RequestParseError(self._error)
         return PARSED
+
+
+class RecordingRecorder:
+    """Keeps recorded decisions in memory, idempotently like the real store."""
+
+    def __init__(self) -> None:
+        self.decisions: dict[UUID, tuple[Decision, RiskScore, dict[str, str]]] = {}
+
+    async def record_decision(
+        self, decision: Decision, score: RiskScore, versions: Mapping[str, str]
+    ) -> None:
+        self.decisions.setdefault(decision.request_id, (decision, score, dict(versions)))
 
 
 class IdentityRedactor:
@@ -59,13 +73,16 @@ def make_context(
     *,
     specialists: Any = None,
     parser: Any = None,
+    recorder: Any = None,
     review_timeout_s: float = 5.0,
 ) -> ReviewContext:
     return ReviewContext(
         parser=parser or FakeParser(),
         specialists=specialists or RecordingSpecialists(),
+        recorder=recorder or RecordingRecorder(),
         review_timeout_s=review_timeout_s,
         policy_currency="EUR",
+        versions={"llm_model": "test-model", "parse_prompt": "v1"},
     )
 
 

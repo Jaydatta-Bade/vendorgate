@@ -17,7 +17,7 @@ from vendorgate.domain.enums import (
 )
 from vendorgate.domain.findings import Citation, ReviewFinding
 from vendorgate.domain.parsed import ParsedRequest
-from vendorgate.domain.request import VendorRequest
+from vendorgate.domain.request import VendorRequest, VendorRequestDraft
 from vendorgate.domain.reviews import (
     AIGovernanceAssessment,
     ContractReview,
@@ -50,4 +50,5 @@ __all__ = [
     "RiskTier",
     "Severity",
     "VendorRequest",
+    "VendorRequestDraft",
 ]
