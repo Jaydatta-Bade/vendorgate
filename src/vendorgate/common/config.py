@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 type AppEnv = Literal["dev", "test", "prod"]
 type LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
+type AgentMode = Literal["stub", "a2a", "disabled"]
 
 
 class Settings(BaseSettings):
@@ -73,6 +74,23 @@ class Settings(BaseSettings):
     # Key the orchestrator signs delegated agent tokens with.
     service_signing_key_path: Path = Path(".dev/service_private.pem")
     service_token_ttl_s: float = Field(default=300.0, gt=0, le=3_600)
+
+    # Specialist agents (ADR-0014). Each review runs as `stub` (canned,
+    # until its agent exists), `a2a`, or `disabled` (recorded as failed).
+    contract_review_mode: AgentMode = "stub"
+    policy_review_mode: AgentMode = "stub"
+    ai_governance_review_mode: AgentMode = "a2a"
+    contract_agent_url: HttpUrl = HttpUrl("http://127.0.0.1:8101")
+    policy_agent_url: HttpUrl = HttpUrl("http://127.0.0.1:8102")
+    ai_governance_agent_url: HttpUrl = HttpUrl("http://127.0.0.1:8103")
+    a2a_retry_backoff_s: float = Field(default=0.5, ge=0)
+    # Agents verify delegated tokens with the orchestrator's public key.
+    service_public_key_path: Path = Path(".dev/service_public.pem")
+    # Per review, inside each agent; keep the time limit below review_timeout_s.
+    agent_time_limit_s: float = Field(default=90.0, gt=0)
+    agent_max_llm_calls: int = Field(default=4, ge=1)
+    agent_max_output_tokens: int = Field(default=16_000, ge=256)
+    ai_governance_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
 
     # Per caller, per minute.
     submissions_per_minute: int = Field(default=10, ge=1)

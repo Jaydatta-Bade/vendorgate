@@ -53,8 +53,16 @@ class TokenVerifier:
         Raises:
             InvalidTokenError: with a reason that is safe to return to the client.
         """
+        return _caller(self.claims(token))
+
+    def claims(self, token: str) -> dict[str, Any]:
+        """Return the verified claims of a token.
+
+        Raises:
+            InvalidTokenError: with a reason that is safe to return to the client.
+        """
         try:
-            claims = jwt.decode(
+            claims: dict[str, Any] = jwt.decode(
                 token,
                 self._key,
                 algorithms=[ALGORITHM],
@@ -65,7 +73,32 @@ class TokenVerifier:
             )
         except jwt.InvalidTokenError as exc:
             raise InvalidTokenError(f"{type(exc).__name__}: {exc}") from exc
-        return Caller(sub=claims["sub"], roles=_known_roles(claims.get("roles", [])))
+        return claims
+
+
+class DelegatedTokenVerifier:
+    """Checks a token minted by `ServiceTokenIssuer`, on the agent's side.
+
+    Accepts only tokens from the orchestrator, for this agent's audience,
+    that name the orchestrator as the actor.
+    """
+
+    def __init__(self, public_key_pem: bytes, *, audience: str, leeway_s: float = 30.0):
+        self._verifier = TokenVerifier(
+            public_key_pem, issuer=ORCHESTRATOR_ISSUER, audience=audience, leeway_s=leeway_s
+        )
+
+    def verify(self, token: str) -> Caller:
+        """Return the user the orchestrator acts for.
+
+        Raises:
+            InvalidTokenError: if the token is invalid or names no orchestrator actor.
+        """
+        claims = self._verifier.claims(token)
+        actor = claims.get("act")
+        if not isinstance(actor, dict) or actor.get("sub") != ORCHESTRATOR_ISSUER:
+            raise InvalidTokenError("token does not name the orchestrator as actor")
+        return _caller(claims)
 
 
 class ServiceTokenIssuer:
@@ -107,6 +140,10 @@ class ServiceTokenIssuer:
             "roles": sorted(caller.roles),
         }
         return jwt.encode(claims, self._key, algorithm=ALGORITHM)
+
+
+def _caller(claims: dict[str, Any]) -> Caller:
+    return Caller(sub=claims["sub"], roles=_known_roles(claims.get("roles", [])))
 
 
 def _known_roles(raw: object) -> frozenset[Role]:

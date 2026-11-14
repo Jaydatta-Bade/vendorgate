@@ -26,7 +26,6 @@ from vendorgate.auth.devkeys import (
     ISSUER_PUBLIC_KEY,
     SERVICE_PRIVATE_KEY,
     dev_token,
-    write_dev_keys,
 )
 from vendorgate.common.config import Settings, get_settings
 from vendorgate.domain import Role
@@ -69,13 +68,6 @@ def _migrate(url: str) -> None:
             os.environ["VENDORGATE_DATABASE_URL"] = previous
         get_settings.cache_clear()
     asyncio.run(setup_checkpoint_tables(url))
-
-
-@pytest.fixture(scope="session")
-def key_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    directory = tmp_path_factory.mktemp("keys")
-    write_dev_keys(directory)
-    return directory
 
 
 @pytest.fixture

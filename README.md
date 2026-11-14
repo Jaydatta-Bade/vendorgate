@@ -56,7 +56,7 @@ make up      # Postgres + pgvector, MLflow, OTel collector, Jaeger
 make migrate # apply database migrations and LangGraph checkpoint tables
 make dev-keys # local signing keys for caller and agent tokens (once)
 make check   # lint, type check, tests (integration tests start their own Postgres in Docker)
-make run     # orchestrator API on http://localhost:8000
+make run     # orchestrator API on http://localhost:8000 and the agents on :8101-8103
 ```
 
 | Service | URL |
@@ -96,8 +96,11 @@ Mira cannot approve her own request (403), and a user who is neither the
 requester nor an approver or admin gets 404.
 
 Current limits: the API listens on localhost only and trusts the local dev
-issuer; the three specialist reviews are stubs until Phase 5, so findings
-come only from the intake injection scan. `make purge` deletes document text
+issuer. The AI Governance agent runs for real; the contract and policy
+reviews are stubs until Phase 5b and 5c.
+
+To run the API and the agent in containers instead, after `make dev-keys`
+and `make migrate`: `docker compose --profile app up -d --build`. `make purge` deletes document text
 past `VENDORGATE_CONTRACT_RETENTION_DAYS`. See
 [`docs/PLAN.md`](docs/PLAN.md).
 

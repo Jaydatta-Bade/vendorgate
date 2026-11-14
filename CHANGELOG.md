@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- AI Governance agent served over A2A (`vendorgate.agents.governance`,
+  port 8103): one structured LLM call, findings built from the framework
+  packs, risk class never below a flagged classification criterion.
+- Shared agent runtime (`vendorgate.agents.common`): agent card, JSON-RPC
+  endpoint, delegated-token check, budgets and deadlines (ADR-0014).
+- A2A specialist client with one retry on transient errors, and per-review
+  modes (`stub`, `a2a`, `disabled`).
+- Dockerfile (multi-stage uv, non-root), Compose `app` profile, and a CI job
+  that scans the image with Trivy and publishes a CycloneDX SBOM.
+- `make run` now starts the orchestrator and the agents.
+
 - Authentication and authorization (`vendorgate.auth`, ADR-0013): RS256
   caller JWTs on every `/v1` route; requester and approver taken from the
   token; approvers cannot decide on their own requests; reads limited to the

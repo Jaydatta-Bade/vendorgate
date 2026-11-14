@@ -34,6 +34,40 @@ jobs:
       - name: Dependency audit
         run: make audit
 
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build -t vendorgate:ci .
+
+      # Installed from the release with a checksum check, like gitleaks below,
+      # rather than through a third-party action.
+      - name: Install Trivy
+        env:
+          TRIVY_VERSION: 0.76.1
+          TRIVY_SHA256: c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0
+        run: |
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -sSfLo "$archive" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
+          echo "${TRIVY_SHA256}  ${archive}" | sha256sum --check
+          sudo tar -xzf "$archive" -C /usr/local/bin trivy
+
+      - name: Scan image for fixable high and critical vulnerabilities
+        run: trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress vendorgate:ci
+
+      - name: Generate CycloneDX SBOM
+        run: trivy image --format cyclonedx --output sbom.cdx.json --no-progress vendorgate:ci
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10

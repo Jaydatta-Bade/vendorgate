@@ -2,12 +2,10 @@
 
 from typing import Protocol, Self
 
-import anthropic
-from pydantic import ValidationError
-
-from vendorgate.common.config import Effort, Settings
+from vendorgate.common.config import Settings
 from vendorgate.domain import ParsedRequest, VendorRequest
 from vendorgate.guardrails import fence_untrusted
+from vendorgate.llm import LLMCallError, StructuredLLM
 from vendorgate.prompts import load_prompt
 
 PROMPT_COMPONENT = "parse_request"
@@ -39,25 +37,10 @@ class RequestParser(Protocol):
 
 
 class AnthropicRequestParser:
-    """`RequestParser` backed by Claude structured outputs (ADR-0010).
+    """`RequestParser` backed by one Claude structured call (ADR-0010)."""
 
-    No sampling parameters are sent: current models reject them, and the
-    tier never depends on this call anyway (ADR-0002).
-    """
-
-    def __init__(
-        self,
-        client: anthropic.AsyncAnthropic,
-        *,
-        model: str,
-        effort: Effort,
-        max_tokens: int,
-        system_prompt: str,
-    ) -> None:
-        self._client = client
-        self._model = model
-        self._effort: Effort = effort
-        self._max_tokens = max_tokens
+    def __init__(self, llm: StructuredLLM, *, system_prompt: str) -> None:
+        self._llm = llm
         self._system_prompt = system_prompt
 
     @classmethod
@@ -67,18 +50,8 @@ class AnthropicRequestParser:
         Raises:
             ValueError: if `VENDORGATE_LLM_MODEL` is not set.
         """
-        if settings.llm_model is None:
-            raise ValueError("VENDORGATE_LLM_MODEL must be set to run the orchestrator")
-        api_key = settings.anthropic_api_key
-        client = anthropic.AsyncAnthropic(
-            api_key=api_key.get_secret_value() if api_key else None,
-            timeout=settings.llm_timeout_s,
-        )
         return cls(
-            client,
-            model=settings.llm_model,
-            effort=settings.llm_effort,
-            max_tokens=settings.llm_max_tokens,
+            StructuredLLM.from_settings(settings),
             system_prompt=load_prompt(PROMPT_COMPONENT, settings.parse_prompt_version),
         )
 
@@ -88,21 +61,9 @@ class AnthropicRequestParser:
             request.model_dump_json(include=_REQUEST_FIELDS, indent=2), label="vendor_request"
         )
         try:
-            response = await self._client.messages.parse(
-                model=self._model,
-                max_tokens=self._max_tokens,
-                system=self._system_prompt,
-                messages=[{"role": "user", "content": fenced}],
-                output_format=ParsedRequest,
-                output_config={"effort": self._effort},
+            result = await self._llm.call(
+                system=self._system_prompt, user=fenced, output=ParsedRequest
             )
-        except anthropic.APIError as exc:
-            raise RequestParseError(f"{type(exc).__name__}: {exc}") from exc
-        except ValidationError as exc:
-            raise RequestParseError(f"output failed schema validation: {exc}") from exc
-
-        if response.stop_reason != "end_turn":
-            raise RequestParseError(f"model stopped with {response.stop_reason!r}")
-        if response.parsed_output is None:
-            raise RequestParseError("model returned no structured output")
-        return response.parsed_output
+        except LLMCallError as exc:
+            raise RequestParseError(str(exc)) from exc
+        return result.output

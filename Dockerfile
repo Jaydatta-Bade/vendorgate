@@ -1,0 +1,35 @@
+# One image for the orchestrator and the agents; the command picks the service.
+# syntax=docker/dockerfile:1
+
+FROM ghcr.io/astral-sh/uv:0.12.5 AS uv
+
+FROM python:3.14.7-slim-trixie AS build
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+WORKDIR /app
+# Dependencies first, so code changes reuse this layer.
+COPY pyproject.toml uv.lock README.md LICENSE ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev --no-install-project
+COPY src ./src
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev
+
+FROM python:3.14.7-slim-trixie AS runtime
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin vendorgate
+WORKDIR /app
+# The project is installed from /app/src, and the packs resolve data/ next to it.
+COPY --from=build /app/.venv ./.venv
+COPY --from=build /app/src ./src
+COPY data ./data
+COPY alembic.ini ./
+COPY migrations ./migrations
+ENV PATH=/app/.venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+USER vendorgate
+EXPOSE 8000 8101 8102 8103
+CMD ["uvicorn", "vendorgate.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

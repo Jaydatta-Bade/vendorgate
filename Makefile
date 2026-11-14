@@ -28,10 +28,10 @@ dev-keys:  ## Create local signing keys in .dev/ (once)
 dev-token:  ## Print a dev token: make dev-token SUB=<user> ROLES="requester approver"
 	@uv run vendorgate dev-token --sub "$(SUB)" $(foreach r,$(ROLES),--role $(r))
 
-# Binds to localhost only. Needs `make dev-keys` once. The specialist agents
-# arrive in Phase 5; until then reviews use stubs.
-run:  ## Run the orchestrator API on :8000 (needs `make up` and `make migrate`)
-	uv run uvicorn vendorgate.api.app:create_app --factory --host 127.0.0.1 --port 8000
+# Binds to localhost only. Needs `make dev-keys` once. Reviews whose agent is
+# not built yet run on stubs (see *_REVIEW_MODE in .env.example).
+run:  ## Run the orchestrator (:8000) and the agents (:8101-8103); needs `make up` and `make migrate`
+	./scripts/run-services.sh
 
 test:  ## Run tests with coverage
 	uv run pytest --cov --cov-report=term

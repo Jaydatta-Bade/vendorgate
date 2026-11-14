@@ -1,0 +1,88 @@
+"""Runs one review workflow as an A2A task.
+
+The request carries a `ReviewTask` as a data part; the result goes back as a
+data artifact. Expected failures (bad input, LLM errors, budget, deadline)
+end the task as failed with a reason the orchestrator records.
+"""
+
+import asyncio
+from collections.abc import Awaitable, Callable, Mapping
+
+from a2a.helpers import get_data_parts, new_data_part, new_task_from_user_message, new_text_message
+from a2a.server.agent_execution import AgentExecutor, RequestContext
+from a2a.server.events import EventQueue
+from a2a.server.tasks import TaskUpdater
+from a2a.types import TaskState
+from pydantic import ValidationError
+
+from vendorgate.agents.common.budget import AgentBudget, BudgetExceededError
+from vendorgate.common.logging import get_logger
+from vendorgate.domain import ReviewTask
+from vendorgate.llm import LLMCallError
+
+log = get_logger(__name__)
+
+type ReviewWorkflow = Callable[[ReviewTask, AgentBudget], Awaitable[Mapping[str, object]]]
+
+RESULT_ARTIFACT = "review"
+
+
+class ReviewFailedError(Exception):
+    """The workflow could not produce a review; the message says why."""
+
+
+class ReviewExecutor(AgentExecutor):
+    """Turns an A2A message into one call of `workflow`, under a budget and deadline."""
+
+    def __init__(
+        self,
+        workflow: ReviewWorkflow,
+        *,
+        budget: Callable[[], AgentBudget],
+        deadline_s: float,
+    ) -> None:
+        self._workflow = workflow
+        self._budget = budget
+        self._deadline_s = deadline_s
+
+    async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
+        """Validate the task, run the workflow, and publish the result or the failure."""
+        if context.message is None:
+            raise ReviewFailedError("request has no message")
+        task = context.current_task or new_task_from_user_message(context.message)
+        if context.current_task is None:
+            await event_queue.enqueue_event(task)
+        updater = TaskUpdater(event_queue, task.id, task.context_id)
+        await updater.update_status(TaskState.TASK_STATE_WORKING)
+        try:
+            review_task = _review_task(context)
+            async with asyncio.timeout(self._deadline_s):
+                result = await self._workflow(review_task, self._budget())
+        except TimeoutError:
+            await _fail(updater, f"review did not finish within {self._deadline_s:g}s")
+            return
+        except (ReviewFailedError, LLMCallError, BudgetExceededError) as exc:
+            await _fail(updater, f"{type(exc).__name__}: {exc}")
+            return
+        await updater.add_artifact([new_data_part(dict(result))], name=RESULT_ARTIFACT)
+        await updater.complete()
+
+    async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
+        """Reviews are short and not cancellable."""
+        raise NotImplementedError("review tasks cannot be cancelled")
+
+
+def _review_task(context: RequestContext) -> ReviewTask:
+    assert context.message is not None  # noqa: S101 - checked by execute
+    parts = get_data_parts(context.message.parts)
+    if len(parts) != 1:
+        raise ReviewFailedError(f"expected one data part with the review task, got {len(parts)}")
+    try:
+        return ReviewTask.model_validate(parts[0])
+    except ValidationError as exc:
+        raise ReviewFailedError(f"invalid review task: {exc.error_count()} errors") from exc
+
+
+async def _fail(updater: TaskUpdater, reason: str) -> None:
+    log.warning("review_failed", reason=reason)
+    await updater.failed(new_text_message(reason[:500]))

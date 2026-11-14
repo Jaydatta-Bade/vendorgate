@@ -142,26 +142,37 @@ Decision: ADR-0013 (caller tokens in, delegated per-agent tokens out).
 
 ## Phase 5 — Specialist agents as A2A servers
 
-Goal: three real agents, separate processes, speaking A2A.
+Goal: three real agents, separate processes, speaking A2A. Built in three
+steps, each reviewed and committed on its own (ADR-0014).
 
-- [ ] Shared A2A server base (agent card, skills, SSE streaming JSON-RPC)
-      using `a2a-sdk`; agents reject calls without a valid service token
-- [ ] Contract Risk agent → calls ClauseLens over MCP; ClauseLens runs as a
-      local Compose service built from `../clauselens-mcp`
+**5a — A2A plumbing and the AI Governance agent**
+
+- [x] Shared A2A server base (agent card, JSON-RPC, health) on `a2a-sdk` 1.3;
+      agents reject calls without a valid delegated token
+- [x] AI Governance agent → assesses intended use against each framework
+      pack with references; outputs `AIGovernanceAssessment` (ADR-0006)
+- [x] A2A `SpecialistClient`; timeouts + one retry on transient errors;
+      failure degrades to manual review, never a silent pass
+- [x] Per-review mode (`stub` / `a2a` / `disabled`); per-review budget on
+      time, LLM calls and output tokens
+- [x] One multi-stage uv Dockerfile (non-root) for orchestrator and agents;
+      Compose `app` profile; Trivy scan and CycloneDX SBOM in CI
+- [x] Agent card contract test; integration test of the flow with the agent
+
+**5b — Contract Risk agent**
+
+- [ ] ClauseLens as a local Compose service built from `../clauselens-mcp`
+      (read-only; no changes to that repo)
+- [ ] Contract Risk agent → `segment_clauses`, classify, `verify_spans`;
+      MCP client with tool allowlist and argument validation
+
+**5c — Policy & Security agent**
+
+- [ ] AnchorAG changes (markdown ingestion, `collection`, MCP server) —
+      separate plan, approved before touching `../anchorag` (ADR-0008)
 - [ ] Policy & Security agent → agentic RAG over `data/policies/` via
       AnchorAG MCP `search` on the `vendorgate-policies` collection
       (query rewrite → retrieve → self-check → cite)
-- [ ] AnchorAG changes (markdown ingestion, `collection`, MCP server) —
-      separate plan, approved before touching `../anchorag` (ADR-0008)
-- [ ] AI Governance agent → assesses intended use against each framework
-      pack with references; outputs `AIGovernanceAssessment` (ADR-0006)
-- [ ] Replace stubs with an A2A `SpecialistClient`; timeouts + one retry;
-      partial failure degrades to "needs manual review", never silent pass
-- [ ] Per-agent tool allowlist, argument validation, step/token/cost budget;
-      settings flag to disable an agent (its review is recorded as failed)
-- [ ] One multi-stage uv Dockerfile (non-root) for orchestrator and agents;
-      Compose `app` profile; Trivy scan and CycloneDX SBOM in CI
-- [ ] Contract tests per agent card; integration test of full flow
 
 **Done when:** `make run` serves all four services and a real request
 completes with three live reviews in parallel.

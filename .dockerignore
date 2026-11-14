@@ -1,0 +1,16 @@
+# Keep secrets, local state and caches out of the build context.
+.env
+.dev/
+.git/
+.venv/
+**/__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+mlruns/
+mlartifacts/
+tests/
+docs/
+docker/

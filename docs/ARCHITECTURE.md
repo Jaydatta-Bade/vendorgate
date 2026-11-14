@@ -36,9 +36,9 @@ and hands a human a scored, cited summary to approve or reject.
 | store (`vendorgate.store`) | code | `requests`, `decisions`, append-only `audit_events` in Postgres |
 | `intake` | code | Scan for prompt injection, initialise state (caller identity in Phase 4) |
 | `parse_request` | 1 LLM call | Structured extraction: summary, affected groups, automated decisions, open questions |
-| Contract Risk | agent (A2A) | Clause-level risk via ClauseLens tools |
-| Policy & Security | agent (A2A) | Agentic RAG over internal policies; cited gaps |
-| AI Governance | agent (A2A) | Intended use against EU AI Act, NIST AI RMF and ISO/IEC 42001 packs (ADR-0006) |
+| Contract Risk | agent (A2A, 5b) | Clause-level risk via ClauseLens tools |
+| Policy & Security | agent (A2A, 5c) | Agentic RAG over internal policies; cited gaps |
+| AI Governance | agent (A2A, :8103) | Intended use against EU AI Act, NIST AI RMF and ISO/IEC 42001 packs (ADR-0006); one LLM call, findings built from the packs |
 | `aggregate` | code | Merge intake and review findings; dedupe; stable order |
 | `score` | code | Deterministic rules → `RiskScore` with tier and recommendation (ADR-0002) |
 | `approval` | HITL | `interrupt()`; approver resumes via API |
@@ -189,9 +189,11 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
   echo the submitted input. Every `/v1` route needs a bearer token (see
   Identity); `/healthz` and `/readyz` do not.
 - **A2A** — each specialist publishes an agent card at
-  `/.well-known/agent.json` with one skill; input is a JSON part with the
-  parsed request; output is a `ReviewFinding` list as a data part. Streaming
-  over SSE for progress.
+  `/.well-known/agent-card.json` with one skill and a bearer security
+  scheme (`a2a-sdk` 1.3, JSON-RPC, non-streaming). Input is one data part
+  holding the `ReviewTask`; output is a data artifact on the completed task,
+  validated by the orchestrator's output guardrail. A failed task carries
+  its reason. See ADR-0014.
 - **MCP** — ClauseLens (`segment_clauses`, `verify_spans`, risk taxonomy
   resources) and AnchorAG (`search`) consumed as tool servers.
 
@@ -246,8 +248,9 @@ Controls are enforced in code, not prompts. See ADR-0007 for the full table.
 - Unexpected error inside a run → request `failed` with the error type and
   message in its audit trail; nothing is retried automatically.
 - Specialist timeout, error or unusable payload → recorded in `failures`;
-  the request continues and is flagged for manual review. The real A2A
-  client adds one retry (Phase 5).
+  the request continues and is flagged for manual review. The A2A client
+  retries transient errors (timeout, network, 5xx) once; a failed task or a
+  4xx is not retried. A review set to `disabled` fails the same way.
 - Request parsing failure → recorded in `failures`; the reviews still run on
   the structured request.
 - Decisions are validated before resuming (`runner.submit_decision`):

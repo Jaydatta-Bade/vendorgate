@@ -11,6 +11,7 @@ import pytest
 from tests.factories import vendor_request
 from vendorgate.common.config import Settings
 from vendorgate.domain import AffectedGroup
+from vendorgate.llm import StructuredLLM
 from vendorgate.orchestrator.parsing import AnthropicRequestParser, RequestParseError
 
 MODEL = "claude-test-model"
@@ -43,9 +44,8 @@ def parser_for(handler: Handler) -> AnthropicRequestParser:
         max_retries=0,
         http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
     )
-    return AnthropicRequestParser(
-        client, model=MODEL, effort="low", max_tokens=1024, system_prompt="Extract."
-    )
+    llm = StructuredLLM(client, model=MODEL, effort="low", max_tokens=1024)
+    return AnthropicRequestParser(llm, system_prompt="Extract.")
 
 
 def replying(

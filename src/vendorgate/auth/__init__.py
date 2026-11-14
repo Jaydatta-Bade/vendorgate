@@ -8,6 +8,7 @@ from vendorgate.auth.policy import (
 )
 from vendorgate.auth.ratelimit import RateLimiter
 from vendorgate.auth.tokens import (
+    DelegatedTokenVerifier,
     InvalidTokenError,
     ServiceTokenIssuer,
     TokenVerifier,
@@ -16,6 +17,7 @@ from vendorgate.auth.tokens import (
 
 __all__ = [
     "AccessDeniedError",
+    "DelegatedTokenVerifier",
     "InvalidTokenError",
     "RateLimiter",
     "ServiceTokenIssuer",

@@ -62,3 +62,22 @@ class StubSpecialistClient:
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
+
+
+class DisabledSpecialistClient:
+    """For a review switched off in settings: always fails, so a human looks instead."""
+
+    async def review(self, kind: ReviewKind, task: ReviewTask, *, token: str) -> SpecialistPayload:
+        """Raise: the agent is disabled."""
+        raise SpecialistError(f"{kind} agent is disabled by configuration")
+
+
+class RoutingSpecialistClient:
+    """Sends each review kind to the client configured for it."""
+
+    def __init__(self, routes: Mapping[ReviewKind, SpecialistClient]) -> None:
+        self._routes = dict(routes)
+
+    async def review(self, kind: ReviewKind, task: ReviewTask, *, token: str) -> SpecialistPayload:
+        """Delegate to the client for `kind`."""
+        return await self._routes[kind].review(kind, task, token=token)

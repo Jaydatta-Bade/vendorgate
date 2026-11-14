@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 
 from vendorgate.api.limits import BodySizeLimitMiddleware
@@ -12,14 +13,21 @@ from vendorgate.api.problems import install_problem_handlers
 from vendorgate.api.routes import health, requests
 from vendorgate.api.services import Services
 from vendorgate.auth import RateLimiter, ServiceTokenIssuer, TokenVerifier
-from vendorgate.common.config import Settings, get_settings
+from vendorgate.common.config import AgentMode, Settings, get_settings
 from vendorgate.common.logging import configure_logging, get_logger
+from vendorgate.domain import ReviewKind
 from vendorgate.guardrails import PiiRedactor, PresidioRedactor
+from vendorgate.orchestrator.a2a_client import A2ASpecialistClient
 from vendorgate.orchestrator.checkpoint import postgres_checkpointer
 from vendorgate.orchestrator.context import ReviewContext
 from vendorgate.orchestrator.graph import build_graph
 from vendorgate.orchestrator.parsing import AnthropicRequestParser, RequestParser
-from vendorgate.orchestrator.specialists import SpecialistClient, StubSpecialistClient
+from vendorgate.orchestrator.specialists import (
+    DisabledSpecialistClient,
+    RoutingSpecialistClient,
+    SpecialistClient,
+    StubSpecialistClient,
+)
 from vendorgate.orchestrator.worker import ReviewWorker
 from vendorgate.store import ReviewStore, open_pool
 
@@ -38,8 +46,8 @@ def create_app(
     """Build the orchestrator API.
 
     The keyword arguments replace the real clients, for tests. Without
-    `specialists`, reviews use the stub client until the A2A agents exist
-    (Phase 5), and the app logs a warning saying so.
+    `specialists`, each review goes where its `*_review_mode` setting says:
+    a stub, its A2A agent, or nowhere (disabled).
     """
     settings = settings or get_settings()
     # Fail at start-up, not on the first request, when a key is missing.
@@ -61,14 +69,13 @@ def create_app(
             min_size=settings.db_pool_min_size,
             max_size=settings.db_pool_max_size,
         )
+        http = httpx.AsyncClient()
         try:
-            if specialists is None:
-                log.warning("specialist_agents_not_connected", using="StubSpecialistClient")
             store = ReviewStore(pool)
             graph = build_graph(postgres_checkpointer(pool))
             context = ReviewContext(
                 parser=parser or AnthropicRequestParser.from_settings(settings),
-                specialists=specialists or StubSpecialistClient(),
+                specialists=specialists or _specialists(settings, http),
                 recorder=store,
                 agent_tokens=agent_tokens,
                 review_timeout_s=settings.review_timeout_s,
@@ -103,6 +110,7 @@ def create_app(
             yield
             await worker.aclose(settings.shutdown_grace_s)
         finally:
+            await http.aclose()
             await pool.close()
 
     # Interactive docs only outside production.
@@ -127,3 +135,32 @@ def _read_key(path: Path) -> bytes:
         return path.read_bytes()
     except FileNotFoundError:
         raise FileNotFoundError(f"key file {path} not found; run `make dev-keys`") from None
+
+
+def _specialists(settings: Settings, http: httpx.AsyncClient) -> SpecialistClient:
+    """Route each review kind by its `*_review_mode` setting."""
+    urls = {
+        ReviewKind.CONTRACT: settings.contract_agent_url,
+        ReviewKind.POLICY: settings.policy_agent_url,
+        ReviewKind.AI_GOVERNANCE: settings.ai_governance_agent_url,
+    }
+    modes = {
+        ReviewKind.CONTRACT: settings.contract_review_mode,
+        ReviewKind.POLICY: settings.policy_review_mode,
+        ReviewKind.AI_GOVERNANCE: settings.ai_governance_review_mode,
+    }
+    clients: dict[AgentMode, SpecialistClient] = {
+        "stub": StubSpecialistClient(),
+        "a2a": A2ASpecialistClient(
+            {kind: str(url) for kind, url in urls.items()},
+            http,
+            # Per attempt: the agent's own limit plus network slack.
+            timeout_s=settings.agent_time_limit_s + 5,
+            backoff_s=settings.a2a_retry_backoff_s,
+        ),
+        "disabled": DisabledSpecialistClient(),
+    }
+    stubbed = sorted(str(kind) for kind, mode in modes.items() if mode == "stub")
+    if stubbed:
+        log.warning("specialist_reviews_stubbed", reviews=stubbed)
+    return RoutingSpecialistClient({kind: clients[mode] for kind, mode in modes.items()})

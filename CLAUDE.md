@@ -68,7 +68,7 @@ make migrate    # alembic upgrade head + LangGraph checkpoint tables
 make purge      # delete document text past the retention period
 make dev-keys   # local signing keys in .dev/ (once)
 make dev-token  # print a dev token: SUB=<user> ROLES="requester approver"
-make run        # orchestrator API (+ 3 agent servers from Phase 5)
+make run        # orchestrator API + the agent servers built so far
 make test       # pytest (integration tests need Docker)
 make check      # ruff + mypy + pytest (what CI runs)
 make audit      # pip-audit against the locked dependencies
