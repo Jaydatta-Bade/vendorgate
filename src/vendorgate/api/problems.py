@@ -19,11 +19,19 @@ log = get_logger(__name__)
 class ProblemError(Exception):
     """An error the API reports as `application/problem+json`."""
 
-    def __init__(self, status: int, detail: str, *, title: str | None = None) -> None:
+    def __init__(
+        self,
+        status: int,
+        detail: str,
+        *,
+        title: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(detail)
         self.status = status
         self.detail = detail
         self.title = title or HTTPStatus(status).phrase
+        self.headers = headers
 
 
 def problem_response(
@@ -32,6 +40,7 @@ def problem_response(
     title: str | None = None,
     detail: str | None = None,
     instance: str | None = None,
+    headers: dict[str, str] | None = None,
     **extensions: Any,
 ) -> JSONResponse:
     """Build a problem response. `type` is left as `about:blank` (RFC 9457 §4.2.1)."""
@@ -44,7 +53,9 @@ def problem_response(
         body["detail"] = detail
     if instance is not None:
         body["instance"] = instance
-    return JSONResponse(body | extensions, status_code=status, media_type=PROBLEM_JSON)
+    return JSONResponse(
+        body | extensions, status_code=status, media_type=PROBLEM_JSON, headers=headers
+    )
 
 
 def install_problem_handlers(app: FastAPI) -> None:
@@ -53,7 +64,11 @@ def install_problem_handlers(app: FastAPI) -> None:
     async def on_problem(request: Request, exc: Exception) -> JSONResponse:
         assert isinstance(exc, ProblemError)  # noqa: S101 - registered for this type only
         return problem_response(
-            exc.status, title=exc.title, detail=exc.detail, instance=request.url.path
+            exc.status,
+            title=exc.title,
+            detail=exc.detail,
+            instance=request.url.path,
+            headers=exc.headers,
         )
 
     async def on_http(request: Request, exc: Exception) -> JSONResponse:

@@ -30,8 +30,8 @@ async def parse_request(state: ReviewState, *, runtime: Runtime[ReviewContext]) 
 
 
 def fan_out(state: ReviewState) -> list[Send]:
-    """Send each review only its `ReviewTask`, not the whole state."""
+    """Send each review only its `ReviewTask` and caller, not the whole state."""
     task = ReviewTask(
         request=state["request"], documents=state["documents"], parsed=state["parsed"]
     )
-    return [Send(node, {"task": task}) for node in REVIEW_NODES]
+    return [Send(node, {"task": task, "caller": state["caller"]}) for node in REVIEW_NODES]

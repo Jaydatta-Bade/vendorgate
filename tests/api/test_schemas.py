@@ -6,7 +6,7 @@ DOCUMENTS = ReviewDocuments(contract_text="Contract.", security_summary="Summary
 
 
 def draft(**overrides: object) -> VendorRequestDraft:
-    fields = vendor_request().model_dump(exclude={"request_id", "submitted_at"})
+    fields = vendor_request().model_dump(exclude={"request_id", "requester", "submitted_at"})
     return VendorRequestDraft.model_validate(fields | overrides)
 
 

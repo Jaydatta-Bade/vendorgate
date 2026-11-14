@@ -13,9 +13,11 @@ from vendorgate.domain.enums import (
     Recommendation,
     ReviewKind,
     RiskTier,
+    Role,
     Severity,
 )
 from vendorgate.domain.findings import Citation, ReviewFinding
+from vendorgate.domain.identity import Caller
 from vendorgate.domain.parsed import ParsedRequest
 from vendorgate.domain.request import VendorRequest, VendorRequestDraft
 from vendorgate.domain.reviews import (
@@ -30,6 +32,7 @@ __all__ = [
     "AIGovernanceAssessment",
     "AIRiskLevel",
     "AffectedGroup",
+    "Caller",
     "Citation",
     "CitationSource",
     "ContractReview",
@@ -48,6 +51,7 @@ __all__ = [
     "ReviewTask",
     "RiskScore",
     "RiskTier",
+    "Role",
     "Severity",
     "VendorRequest",
     "VendorRequestDraft",

@@ -1,6 +1,7 @@
 """Application settings loaded from the environment and an optional `.env` file."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import AliasChoices, Field, HttpUrl, PostgresDsn, SecretStr, field_validator
@@ -63,6 +64,19 @@ class Settings(BaseSettings):
 
     # Days after a decision before contract and security-summary text is purged.
     contract_retention_days: int = Field(default=90, ge=1)
+
+    # Inbound caller tokens (ADR-0013). The defaults match `make dev-keys`.
+    jwt_public_key_path: Path = Path(".dev/jwt_public.pem")
+    jwt_issuer: str = "vendorgate-dev-issuer"
+    jwt_audience: str = "vendorgate-api"
+    jwt_leeway_s: float = Field(default=30.0, ge=0, le=300)
+    # Key the orchestrator signs delegated agent tokens with.
+    service_signing_key_path: Path = Path(".dev/service_private.pem")
+    service_token_ttl_s: float = Field(default=300.0, gt=0, le=3_600)
+
+    # Per caller, per minute.
+    submissions_per_minute: int = Field(default=10, ge=1)
+    decisions_per_minute: int = Field(default=30, ge=1)
 
     @field_validator("database_url")
     @classmethod

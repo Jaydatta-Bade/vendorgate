@@ -119,20 +119,24 @@ admission record, background runs, audit log as event log; single instance).
 
 Goal: authorization runs as the human, not the service.
 
-- [ ] JWT auth on the API (local dev issuer; RS256 keys in `.dev/`)
-- [ ] Caller identity stored in a `ContextVar` and in graph state
-- [ ] Only users with `approver` role (and not the requester) can resume an
+- [x] JWT auth on the API (local dev issuer; RS256 keys in `.dev/`)
+- [x] Caller identity in graph state, passed explicitly; `user_id` in the
+      log context (ADR-0013 narrows ADR-0004's ContextVar)
+- [x] Only users with `approver` role (and not the requester) can resume an
       approval
-- [ ] `GET /requests/{id}` and its event stream limited to the requester,
-      approvers and admins
-- [ ] Rate limiting per caller (`sub`) on submissions and decisions
-- [ ] Decision `approver` taken from the token, not the request body
-- [ ] Identity forwarded on every outbound A2A/MCP call (header), plus a
-      short-lived service token with a per-agent audience
-- [ ] Tests: requester can't self-approve; missing role → 403; other users
+- [x] `GET /requests/{id}` and its event stream limited to the requester,
+      approvers and admins (others get 404)
+- [x] Rate limiting per caller (`sub`) on submissions and decisions
+- [x] Decision `approver` and request `requester` taken from the token, not the body
+- [x] Delegated token per agent call: user as `sub`, orchestrator as `act`,
+      one agent as `aud`, five-minute lifetime (sent over A2A in Phase 5)
+- [x] Tests: requester can't self-approve; missing role → 403; other users
       can't read a request; token propagates to downstream stub
 
-**Done when:** authz tests pass and a trace shows the user id on every hop.
+**Done when:** authz tests pass and logs and delegated tokens carry the user
+id on every hop. Traces carrying it are checked in Phase 6.
+
+Decision: ADR-0013 (caller tokens in, delegated per-agent tokens out).
 
 ---
 
@@ -168,6 +172,7 @@ completes with three live reviews in parallel.
 
 Goal: every request is measurable.
 
+- [ ] Spans carry the user id (`enduser.id`) on every hop (Phase 4 follow-up)
 - [ ] OpenTelemetry tracing: one trace spans orchestrator → A2A → MCP;
       span per graph node; export OTLP to collector → Jaeger
 - [ ] `trace_id` / `span_id` in every log line

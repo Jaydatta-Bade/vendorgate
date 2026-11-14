@@ -4,7 +4,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 
 from tests.factories import vendor_request
-from tests.orchestrator.conftest import make_context
+from tests.orchestrator.conftest import REQUESTER, make_context
 from vendorgate.domain import ReviewDocuments
 from vendorgate.guardrails import PresidioRedactor
 from vendorgate.orchestrator.graph import ReviewGraph
@@ -26,6 +26,7 @@ async def test_checkpoints_hold_only_redacted_text(
 
     paused = await start_review(
         graph,
+        caller=REQUESTER,
         request=request,
         documents=documents,
         redactor=PresidioRedactor(),

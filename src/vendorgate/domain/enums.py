@@ -96,6 +96,18 @@ class Recommendation(StrEnum):
     MANUAL_REVIEW = "manual_review"
 
 
+class Role(StrEnum):
+    """What an authenticated caller may do (ADR-0004).
+
+    Requesters submit and read their own requests; approvers read and decide
+    on others' requests; admins read everything but do not decide.
+    """
+
+    REQUESTER = "requester"
+    APPROVER = "approver"
+    ADMIN = "admin"
+
+
 class DecisionOutcome(StrEnum):
     """What the human approver decided."""
 

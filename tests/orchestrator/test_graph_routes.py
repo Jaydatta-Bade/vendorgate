@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from tests.factories import finding, governance_finding
 from tests.orchestrator.conftest import (
+    REQUESTER,
     FakeParser,
     IdentityRedactor,
     RecordingRecorder,
@@ -60,6 +61,7 @@ def governance(level: str, *findings: ReviewFinding) -> SpecialistPayload:
 async def run(graph: ReviewGraph, pack: VendorPack, context: ReviewContext) -> dict[str, Any]:
     return await start_review(
         graph,
+        caller=REQUESTER,
         request=pack.request,
         documents=pack.documents,
         redactor=IdentityRedactor(),
@@ -102,6 +104,9 @@ async def test_each_specialist_gets_only_its_task(graph: ReviewGraph) -> None:
     assert isinstance(task, ReviewTask)
     assert task.request.request_id == pack.request.request_id
     assert task.parsed is not None
+    assert specialists.tokens == {
+        kind: f"{kind}:{REQUESTER.sub}" for kind in set(ReviewKind) - {ReviewKind.INTAKE}
+    }
 
 
 async def test_high_risk_ai_use_scores_high(graph: ReviewGraph) -> None:
@@ -145,10 +150,12 @@ async def test_failed_specialist_routes_to_manual_review(graph: ReviewGraph) -> 
 
 async def test_slow_specialist_times_out_without_blocking_the_others(graph: ReviewGraph) -> None:
     class SlowContract(RecordingSpecialists):
-        async def review(self, kind: ReviewKind, task: ReviewTask) -> SpecialistPayload:
+        async def review(
+            self, kind: ReviewKind, task: ReviewTask, *, token: str
+        ) -> SpecialistPayload:
             if kind is ReviewKind.CONTRACT:
                 await asyncio.sleep(5)
-            return await super().review(kind, task)
+            return await super().review(kind, task, token=token)
 
     pack = load_vendor_pack("tallyboard")
     context = make_context(specialists=SlowContract(), review_timeout_s=0.05)
@@ -293,7 +300,7 @@ async def test_run_paused_under_a_resumable_older_version_completes(
     context = make_context()
     await run(graph, pack, context)
     # The next release bumps the version and still lists this one.
-    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({GRAPH_VERSION, "2"}))
+    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({GRAPH_VERSION, "3"}))
 
     done = await submit_decision(graph, decision=approve(pack.request), context=context)
 
@@ -306,9 +313,9 @@ async def test_run_paused_under_a_dropped_version_is_not_resumed(
     pack = load_vendor_pack("tallyboard")
     context = make_context()
     await run(graph, pack, context)
-    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"2"}))
+    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"3"}))
 
-    with pytest.raises(IncompatibleGraphVersionError, match="graph version '1'"):
+    with pytest.raises(IncompatibleGraphVersionError, match=f"graph version '{GRAPH_VERSION}'"):
         await submit_decision(graph, decision=approve(pack.request), context=context)
 
     config: RunnableConfig = {"configurable": {"thread_id": str(pack.request.request_id)}}

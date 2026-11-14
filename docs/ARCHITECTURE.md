@@ -32,6 +32,7 @@ and hands a human a scored, cited summary to approve or reject.
 | API (`vendorgate.api`) | code | `/v1` routes, problem+json errors, body limit, SSE progress |
 | `ReviewWorker` | code | Run threads in the background, record progress, recover after restarts (ADR-0012) |
 | runner | code | Redact PII before the graph starts; validate decisions and graph version before resuming |
+| auth (`vendorgate.auth`) | code | Verify caller JWTs, access rules, per-caller rate limits, delegated agent tokens (ADR-0013) |
 | store (`vendorgate.store`) | code | `requests`, `decisions`, append-only `audit_events` in Postgres |
 | `intake` | code | Scan for prompt injection, initialise state (caller identity in Phase 4) |
 | `parse_request` | 1 LLM call | Structured extraction: summary, affected groups, automated decisions, open questions |
@@ -81,6 +82,7 @@ flowchart TD
 ```python
 class ReviewState(TypedDict):  # vendorgate/orchestrator/state.py
     graph_version: str
+    caller: Caller  # who submitted; delegated agent tokens are minted for them
     request: VendorRequest  # PII-redacted before the graph starts
     documents: ReviewDocuments  # PII-redacted before the graph starts
     intake_findings: list[ReviewFinding]
@@ -184,7 +186,8 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
   `GET /v1/requests/{id}`, `GET /v1/requests/{id}/events` (SSE, resumable with
   `Last-Event-ID`), `POST /v1/requests/{id}/decision`, `/healthz`, `/readyz`.
   Errors are RFC 9457 `application/problem+json`; validation errors never
-  echo the submitted input. No authentication until Phase 4.
+  echo the submitted input. Every `/v1` route needs a bearer token (see
+  Identity); `/healthz` and `/readyz` do not.
 - **A2A** — each specialist publishes an agent card at
   `/.well-known/agent.json` with one skill; input is a JSON part with the
   parsed request; output is a `ReviewFinding` list as a data part. Streaming
@@ -194,9 +197,24 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
 
 ## Identity
 
-Inbound JWT → `Caller` in a `ContextVar` and in graph state → forwarded as a
-bearer/header on every A2A and MCP call. Approval requires the `approver`
-role and `caller.sub != request.requester`. See ADR-0004.
+See ADR-0004 and ADR-0013.
+
+```
+Client ── RS256 JWT (iss, aud=vendorgate-api, sub, exp, roles) ──► API
+             Caller(sub, roles) → graph state `caller`; user_id in log context
+Review node ── token per agent: sub=user, act.sub=vendorgate-orchestrator,
+               aud=vendorgate-agent-<kind>, 5 min ──► specialist agent
+```
+
+| Action | Allowed |
+|---|---|
+| Submit | `requester` role; the requester is the token's `sub` |
+| Read a request or its events | the requester, `approver`, `admin` (others: 404) |
+| Decide | `approver` role and not the requester; the approver is the token's `sub` |
+
+Submissions and decisions are rate limited per `sub`. The orchestrator never
+forwards the user's token: delegated tokens still work after a restart and
+are valid for one agent only.
 
 ## Guardrails
 

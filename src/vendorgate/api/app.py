@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
@@ -10,6 +11,7 @@ from vendorgate.api.limits import BodySizeLimitMiddleware
 from vendorgate.api.problems import install_problem_handlers
 from vendorgate.api.routes import health, requests
 from vendorgate.api.services import Services
+from vendorgate.auth import RateLimiter, ServiceTokenIssuer, TokenVerifier
 from vendorgate.common.config import Settings, get_settings
 from vendorgate.common.logging import configure_logging, get_logger
 from vendorgate.guardrails import PiiRedactor, PresidioRedactor
@@ -22,6 +24,8 @@ from vendorgate.orchestrator.worker import ReviewWorker
 from vendorgate.store import ReviewStore, open_pool
 
 log = get_logger(__name__)
+
+_MINUTE = 60.0
 
 
 def create_app(
@@ -38,6 +42,16 @@ def create_app(
     (Phase 5), and the app logs a warning saying so.
     """
     settings = settings or get_settings()
+    # Fail at start-up, not on the first request, when a key is missing.
+    verifier = TokenVerifier(
+        _read_key(settings.jwt_public_key_path),
+        issuer=settings.jwt_issuer,
+        audience=settings.jwt_audience,
+        leeway_s=settings.jwt_leeway_s,
+    )
+    agent_tokens = ServiceTokenIssuer(
+        _read_key(settings.service_signing_key_path), ttl_s=settings.service_token_ttl_s
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -56,6 +70,7 @@ def create_app(
                 parser=parser or AnthropicRequestParser.from_settings(settings),
                 specialists=specialists or StubSpecialistClient(),
                 recorder=store,
+                agent_tokens=agent_tokens,
                 review_timeout_s=settings.review_timeout_s,
                 policy_currency=settings.policy_currency,
                 versions={
@@ -75,7 +90,14 @@ def create_app(
                 max_concurrent_reviews=settings.max_concurrent_reviews,
             )
             app.state.services = Services(
-                settings=settings, pool=pool, store=store, graph=graph, worker=worker
+                settings=settings,
+                pool=pool,
+                store=store,
+                graph=graph,
+                worker=worker,
+                verifier=verifier,
+                submission_limit=RateLimiter(settings.submissions_per_minute, _MINUTE),
+                decision_limit=RateLimiter(settings.decisions_per_minute, _MINUTE),
             )
             await worker.recover()
             yield
@@ -83,13 +105,25 @@ def create_app(
         finally:
             await pool.close()
 
+    # Interactive docs only outside production.
+    docs = settings.app_env != "prod"
     app = FastAPI(
         title="VendorGate orchestrator",
         version="0.1.0",
         lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if docs else None,
     )
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_body_bytes)
     install_problem_handlers(app)
     app.include_router(health.router)
     app.include_router(requests.router)
     return app
+
+
+def _read_key(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        raise FileNotFoundError(f"key file {path} not found; run `make dev-keys`") from None

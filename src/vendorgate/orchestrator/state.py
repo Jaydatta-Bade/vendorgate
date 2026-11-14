@@ -13,6 +13,7 @@ from pydantic import Field
 
 from vendorgate.domain import (
     AIGovernanceAssessment,
+    Caller,
     ContractReview,
     Decision,
     ParsedRequest,
@@ -29,8 +30,11 @@ from vendorgate.domain.base import DomainModel
 # approval resumes only if the version it started under is listed in
 # RESUMABLE_GRAPH_VERSIONS; keep the previous version there while the new
 # code can still finish its runs.
-GRAPH_VERSION = "1"
-RESUMABLE_GRAPH_VERSIONS = frozenset({GRAPH_VERSION})
+#
+# 2: state carries the submitting `caller` (Phase 4). Version 1 runs paused
+# at approval still resume, because `approval` and `act` never read it.
+GRAPH_VERSION = "2"
+RESUMABLE_GRAPH_VERSIONS = frozenset({"1", GRAPH_VERSION})
 
 
 class StepFailure(DomainModel):
@@ -43,13 +47,19 @@ class StepFailure(DomainModel):
 class ReviewInput(TypedDict):
     """What a caller supplies to start a review. Text must already be redacted."""
 
+    caller: Caller
     request: VendorRequest
     documents: ReviewDocuments
 
 
 class ReviewBranch(TypedDict):
-    """Input of one review node, delivered by `Send`."""
+    """Input of one review node, delivered by `Send`.
 
+    `caller` is who the specialist acts for; it travels beside the task,
+    not inside it, because it goes into the call's token, not its payload.
+    """
+
+    caller: Caller
     task: ReviewTask
 
 
@@ -57,6 +67,7 @@ class ReviewState(TypedDict):
     """Full state of one review thread."""
 
     graph_version: str
+    caller: Caller
     request: VendorRequest
     documents: ReviewDocuments
     intake_findings: list[ReviewFinding]

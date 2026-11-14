@@ -6,12 +6,14 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from vendorgate.domain import (
+    Caller,
     Decision,
     DecisionOutcome,
     ParsedRequest,
     ReviewKind,
     ReviewTask,
     RiskScore,
+    Role,
     VendorRequest,
 )
 from vendorgate.guardrails import TextKind
@@ -22,6 +24,7 @@ from vendorgate.orchestrator.parsing import RequestParseError
 from vendorgate.orchestrator.specialists import SpecialistPayload, StubSpecialistClient
 
 PARSED = ParsedRequest(summary="Parsed for tests.", automated_decisions_about_people=False)
+REQUESTER = Caller(sub="mira.koenig@halden.example", roles=frozenset({Role.REQUESTER}))
 
 
 class FakeParser:
@@ -63,10 +66,19 @@ class RecordingSpecialists(StubSpecialistClient):
     ) -> None:
         super().__init__(outcomes)
         self.tasks: dict[ReviewKind, ReviewTask] = {}
+        self.tokens: dict[ReviewKind, str] = {}
 
-    async def review(self, kind: ReviewKind, task: ReviewTask) -> SpecialistPayload:
+    async def review(self, kind: ReviewKind, task: ReviewTask, *, token: str) -> SpecialistPayload:
         self.tasks[kind] = task
-        return await super().review(kind, task)
+        self.tokens[kind] = token
+        return await super().review(kind, task, token=token)
+
+
+class LabelTokens:
+    """Readable stand-in for the token issuer; real signing is tested in tests/auth."""
+
+    def for_agent(self, kind: ReviewKind, caller: Caller) -> str:
+        return f"{kind}:{caller.sub}"
 
 
 def make_context(
@@ -80,6 +92,7 @@ def make_context(
         parser=parser or FakeParser(),
         specialists=specialists or RecordingSpecialists(),
         recorder=recorder or RecordingRecorder(),
+        agent_tokens=LabelTokens(),
         review_timeout_s=review_timeout_s,
         policy_currency="EUR",
         versions={"llm_model": "test-model", "parse_prompt": "v1"},

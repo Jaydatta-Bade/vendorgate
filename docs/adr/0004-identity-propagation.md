@@ -1,6 +1,6 @@
 # ADR-0004: Propagate caller identity to every hop
 
-- Status: Accepted
+- Status: Accepted (token formats and where the caller lives: ADR-0013)
 - Date: 2026-11-08
 
 ## Context

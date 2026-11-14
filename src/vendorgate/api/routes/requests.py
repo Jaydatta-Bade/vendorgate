@@ -8,7 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
-from vendorgate.api.dependencies import existing_request, get_services
+from vendorgate.api.dependencies import (
+    CallerDep,
+    ServicesDep,
+    enforce_rate_limit,
+    readable_request,
+)
 from vendorgate.api.problems import ProblemError
 from vendorgate.api.schemas import (
     AcceptedOut,
@@ -18,7 +23,8 @@ from vendorgate.api.schemas import (
     SubmissionIn,
 )
 from vendorgate.api.services import Services
-from vendorgate.domain import ReviewDocuments, VendorRequest, VendorRequestDraft
+from vendorgate.auth import AccessDeniedError, check_can_decide, check_can_submit
+from vendorgate.domain import Caller, ReviewDocuments, VendorRequest, VendorRequestDraft
 from vendorgate.ingest import DocumentError, pdf_to_text
 from vendorgate.orchestrator.runner import (
     DecisionNotExpectedError,
@@ -31,8 +37,7 @@ from vendorgate.store import IdempotencyConflictError, RequestRecord, RequestSta
 
 router = APIRouter(prefix="/v1/requests", tags=["requests"])
 
-ServicesDep = Annotated[Services, Depends(get_services)]
-RecordDep = Annotated[RequestRecord, Depends(existing_request)]
+RecordDep = Annotated[RequestRecord, Depends(readable_request)]
 IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key", max_length=200)]
 
 _FINISHED = frozenset({RequestStatus.DECIDED, RequestStatus.FAILED})
@@ -43,11 +48,16 @@ _PDF_MAGIC = b"%PDF-"
 async def submit(
     submission: SubmissionIn,
     response: Response,
+    caller: CallerDep,
     services: ServicesDep,
     idempotency_key: IdempotencyKey = None,
 ) -> AcceptedOut:
-    """Admit a request with its documents as text and start the review."""
-    return await _admit(services, submission, idempotency_key, response)
+    """Admit a request with its documents as text and start the review.
+
+    The requester is the authenticated caller.
+    """
+    _check_submit(services, caller)
+    return await _admit(services, caller, submission, idempotency_key, response)
 
 
 @router.post("/upload", status_code=202, response_model=AcceptedOut)
@@ -56,10 +66,12 @@ async def submit_upload(
     contract: Annotated[UploadFile, File(description="Contract as PDF or UTF-8 text.")],
     security_summary: Annotated[UploadFile, File(description="PDF or UTF-8 text.")],
     response: Response,
+    caller: CallerDep,
     services: ServicesDep,
     idempotency_key: IdempotencyKey = None,
 ) -> AcceptedOut:
     """Admit a request whose documents are uploaded as files."""
+    _check_submit(services, caller)
     max_pages = services.settings.max_pdf_pages
     try:
         documents = ReviewDocuments(
@@ -71,7 +83,7 @@ async def submit_upload(
     submission = SubmissionIn(
         request=VendorRequestDraft.model_validate_json(request), documents=documents
     )
-    return await _admit(services, submission, idempotency_key, response)
+    return await _admit(services, caller, submission, idempotency_key, response)
 
 
 @router.get("/{request_id}", response_model=RequestOut)
@@ -119,12 +131,21 @@ async def stream_events(
 
 
 @router.post("/{request_id}/decision", response_model=RequestOut)
-async def decide(record: RecordDep, body: DecisionIn, services: ServicesDep) -> RequestOut:
+async def decide(
+    record: RecordDep, body: DecisionIn, caller: CallerDep, services: ServicesDep
+) -> RequestOut:
     """Approve or reject a request that is awaiting a decision.
 
-    Concurrent decisions on one request: one succeeds, the others get 409.
+    Needs the approver role, and the approver cannot be the requester. The
+    approver recorded is the caller. Concurrent decisions on one request:
+    one succeeds, the others get 409.
     """
-    decision = body.to_decision(record.request_id)
+    try:
+        check_can_decide(caller, record.requester)
+    except AccessDeniedError as exc:
+        raise ProblemError(403, str(exc)) from exc
+    enforce_rate_limit(services.decision_limit, caller)
+    decision = body.to_decision(record.request_id, approver=caller.sub)
     try:
         await services.worker.decide(decision)
     except (DecisionConflictError, DecisionNotExpectedError) as exc:
@@ -137,13 +158,25 @@ async def decide(record: RecordDep, body: DecisionIn, services: ServicesDep) -> 
     return await _view(services, updated)
 
 
+def _check_submit(services: Services, caller: Caller) -> None:
+    """Role and rate limit, checked before the body is processed further."""
+    try:
+        check_can_submit(caller)
+    except AccessDeniedError as exc:
+        raise ProblemError(403, str(exc)) from exc
+    enforce_rate_limit(services.submission_limit, caller)
+
+
 async def _admit(
     services: Services,
+    caller: Caller,
     submission: SubmissionIn,
     idempotency_key: str | None,
     response: Response,
 ) -> AcceptedOut:
-    request = VendorRequest.model_validate(submission.request.model_dump())
+    request = VendorRequest.model_validate(
+        submission.request.model_dump() | {"requester": caller.sub}
+    )
     try:
         admission = await services.store.admit(
             request,
@@ -154,7 +187,7 @@ async def _admit(
     except IdempotencyConflictError as exc:
         raise ProblemError(422, str(exc), title="Idempotency key reused") from exc
     if admission.created:
-        services.worker.start(request, submission.documents)
+        services.worker.start(caller, request, submission.documents)
     record = admission.record
     links = _links(record.request_id)
     response.headers["Location"] = links.self

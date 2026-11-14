@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down migrate purge run test check audit evals
+.PHONY: help setup up down migrate purge dev-keys dev-token run test check audit evals
 
 help:  ## List targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-8s %s\n", $$1, $$2}'
@@ -21,8 +21,15 @@ migrate:  ## Apply database migrations and LangGraph checkpoint tables (needs `m
 purge:  ## Delete document text of requests past the retention period
 	uv run vendorgate purge
 
-# Binds to localhost only: the API has no authentication until Phase 4.
-# The specialist agents arrive in Phase 5; until then reviews use stubs.
+dev-keys:  ## Create local signing keys in .dev/ (once)
+	uv run vendorgate dev-keys
+
+# Example: make dev-token SUB=lena@halden.example ROLES="approver"
+dev-token:  ## Print a dev token: make dev-token SUB=<user> ROLES="requester approver"
+	@uv run vendorgate dev-token --sub "$(SUB)" $(foreach r,$(ROLES),--role $(r))
+
+# Binds to localhost only. Needs `make dev-keys` once. The specialist agents
+# arrive in Phase 5; until then reviews use stubs.
 run:  ## Run the orchestrator API on :8000 (needs `make up` and `make migrate`)
 	uv run uvicorn vendorgate.api.app:create_app --factory --host 127.0.0.1 --port 8000
 

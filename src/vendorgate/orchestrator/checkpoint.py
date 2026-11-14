@@ -12,6 +12,7 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from vendorgate.domain import (
     AIGovernanceAssessment,
+    Caller,
     Citation,
     ContractReview,
     Decision,
@@ -38,6 +39,7 @@ _ENUM_TYPES = tuple(
 STATE_TYPES: tuple[type, ...] = (
     *_ENUM_TYPES,
     AIGovernanceAssessment,
+    Caller,
     Citation,
     ContractReview,
     Decision,

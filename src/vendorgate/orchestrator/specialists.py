@@ -20,8 +20,11 @@ class SpecialistError(Exception):
 class SpecialistClient(Protocol):
     """Sends one review task to the specialist for `kind`."""
 
-    async def review(self, kind: ReviewKind, task: ReviewTask) -> SpecialistPayload:
+    async def review(self, kind: ReviewKind, task: ReviewTask, *, token: str) -> SpecialistPayload:
         """Return the specialist's raw JSON payload.
+
+        `token` is the delegated bearer token for this agent and user
+        (ADR-0013); the client sends it with the call.
 
         Raises:
             SpecialistError: if the specialist fails or is unavailable.
@@ -53,7 +56,7 @@ class StubSpecialistClient:
     ) -> None:
         self._outcomes = dict(outcomes or {})
 
-    async def review(self, kind: ReviewKind, task: ReviewTask) -> SpecialistPayload:
+    async def review(self, kind: ReviewKind, task: ReviewTask, *, token: str) -> SpecialistPayload:
         """Return the canned payload for `kind`, or raise its canned error."""
         outcome = self._outcomes.get(kind, empty_payload(kind))
         if isinstance(outcome, Exception):

@@ -7,7 +7,7 @@ from typing import Any
 from langgraph.runtime import Runtime
 
 from vendorgate.common.logging import get_logger
-from vendorgate.domain import ReviewKind, ReviewTask
+from vendorgate.domain import ReviewKind
 from vendorgate.guardrails import (
     SpecialistOutputError,
     Validated,
@@ -33,28 +33,24 @@ async def contract_review(
     state: ReviewBranch, *, runtime: Runtime[ReviewContext]
 ) -> dict[str, Any]:
     """Contract Risk review."""
-    return await _review(
-        "contract_review", state["task"], runtime.context, validate_contract_review
-    )
+    return await _review("contract_review", state, runtime.context, validate_contract_review)
 
 
 async def policy_review(state: ReviewBranch, *, runtime: Runtime[ReviewContext]) -> dict[str, Any]:
     """Policy & Security review."""
-    return await _review("policy_review", state["task"], runtime.context, validate_policy_review)
+    return await _review("policy_review", state, runtime.context, validate_policy_review)
 
 
 async def ai_governance_review(
     state: ReviewBranch, *, runtime: Runtime[ReviewContext]
 ) -> dict[str, Any]:
     """AI Governance review against the framework packs."""
-    return await _review(
-        "ai_governance_review", state["task"], runtime.context, validate_ai_governance
-    )
+    return await _review("ai_governance_review", state, runtime.context, validate_ai_governance)
 
 
 async def _review(
     node: str,
-    task: ReviewTask,
+    branch: ReviewBranch,
     context: ReviewContext,
     validate: Callable[[SpecialistPayload], Validated[Any]],
 ) -> dict[str, Any]:
@@ -64,9 +60,10 @@ async def _review(
     failure; the request continues and the rules route it to a human.
     """
     kind = REVIEW_NODES[node]
+    token = context.agent_tokens.for_agent(kind, branch["caller"])
     try:
         async with asyncio.timeout(context.review_timeout_s):
-            payload = await context.specialists.review(kind, task)
+            payload = await context.specialists.review(kind, branch["task"], token=token)
         validated = validate(payload)
     except TimeoutError:
         return _failed(node, f"no response within {context.review_timeout_s:g}s")

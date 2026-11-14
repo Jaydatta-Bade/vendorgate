@@ -16,11 +16,12 @@ from typing import Any
 from uuid import UUID
 
 from vendorgate.common.logging import bind_request_id, get_logger
-from vendorgate.domain import Decision, ReviewDocuments, VendorRequest
+from vendorgate.domain import Caller, Decision, ReviewDocuments, VendorRequest
 from vendorgate.guardrails import PiiRedactor
 from vendorgate.orchestrator.context import ReviewContext
 from vendorgate.orchestrator.graph import ReviewGraph
 from vendorgate.orchestrator.runner import decision_command, review_input, thread_config
+from vendorgate.orchestrator.state import GRAPH_VERSION
 from vendorgate.store import ReviewStore
 
 log = get_logger(__name__)
@@ -52,9 +53,9 @@ class ReviewWorker:
         self._slots = asyncio.Semaphore(max_concurrent_reviews)
         self._tasks: set[asyncio.Task[None]] = set()
 
-    def start(self, request: VendorRequest, documents: ReviewDocuments) -> None:
+    def start(self, caller: Caller, request: VendorRequest, documents: ReviewDocuments) -> None:
         """Begin reviewing an admitted request; returns without waiting."""
-        self._spawn(request.request_id, self._review(request, documents))
+        self._spawn(request.request_id, self._review(caller, request, documents))
 
     async def decide(self, decision: Decision) -> None:
         """Apply a human decision and wait until it is recorded.
@@ -108,10 +109,12 @@ class ReviewWorker:
         task.add_done_callback(self._tasks.discard)
         return task
 
-    async def _review(self, request: VendorRequest, documents: ReviewDocuments) -> None:
+    async def _review(
+        self, caller: Caller, request: VendorRequest, documents: ReviewDocuments
+    ) -> None:
         async with self._slots:
             try:
-                graph_input = await review_input(request, documents, self._redactor)
+                graph_input = await review_input(caller, request, documents, self._redactor)
             except Exception as exc:
                 await self._fail(request.request_id, exc)
                 return
@@ -124,6 +127,14 @@ class ReviewWorker:
             # stored outside the graph, so it cannot be replayed.
             await self._store.mark_failed(
                 request_id, "interrupted before the review was saved; please resubmit"
+            )
+            return
+        version = snapshot.values.get("graph_version")
+        if version != GRAPH_VERSION and snapshot.next != ("approval",):
+            # Older runs can only be finished from the approval pause
+            # (ADR-0011); mid-review they lack state the current nodes need.
+            await self._store.mark_failed(
+                request_id, f"started under graph version {version!r}; please resubmit"
             )
             return
         async with self._slots:

@@ -19,7 +19,7 @@ type HttpUrlString = Annotated[str, AfterValidator(lambda value: str(HttpUrl(val
 
 
 class VendorRequestDraft(DomainModel):
-    """What a requester submits: everything except the id and timestamp the system assigns.
+    """What a requester describes. The system adds who asked, an id and a timestamp.
 
     `declares_ai_use` is the requester's own answer. The AI Governance agent
     decides independently whether the tool is an AI system.
@@ -29,7 +29,6 @@ class VendorRequestDraft(DomainModel):
     left to a human.
     """
 
-    requester: str = Field(min_length=1, max_length=200)
     vendor_name: str = Field(min_length=1, max_length=200)
     product_name: str = Field(min_length=1, max_length=200)
     vendor_url: HttpUrlString | None = None
@@ -42,7 +41,12 @@ class VendorRequestDraft(DomainModel):
 
 
 class VendorRequest(VendorRequestDraft):
-    """A request to adopt a SaaS or AI tool, as admitted for review."""
+    """A request to adopt a SaaS or AI tool, as admitted for review.
 
+    `requester` is the authenticated caller's subject (ADR-0004), never a
+    value taken from the request body.
+    """
+
+    requester: str = Field(min_length=1, max_length=200)
     request_id: UUID = Field(default_factory=uuid4)
     submitted_at: AwareDatetime = Field(default_factory=utc_now)

@@ -11,6 +11,8 @@ import pytest
 
 from tests.integration.conftest import (
     APPROVAL,
+    APPROVER,
+    as_approver,
     running_api,
     submission,
     wait_for_status,
@@ -33,7 +35,7 @@ from vendorgate.store import Pool, ReviewStore
 class BlockedSpecialists(RecordingSpecialists):
     """Never answers, so a run is still in flight when the app stops."""
 
-    async def review(self, kind: ReviewKind, task: ReviewTask) -> SpecialistPayload:
+    async def review(self, kind: ReviewKind, task: ReviewTask, *, token: str) -> SpecialistPayload:
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
 
@@ -50,7 +52,9 @@ async def test_request_pauses_for_approval_then_decision_completes(settings: Set
         request_id = accepted.json()["request_id"]
 
         paused = await wait_for_status(api, request_id, "awaiting_decision")
-        decided = await api.post(f"/v1/requests/{request_id}/decision", json=APPROVAL)
+        decided = await api.post(
+            f"/v1/requests/{request_id}/decision", json=APPROVAL, headers=as_approver(settings)
+        )
         events = await api.get(f"/v1/requests/{request_id}/events")
 
     assert accepted.status_code == 202
@@ -59,7 +63,7 @@ async def test_request_pauses_for_approval_then_decision_completes(settings: Set
     assert paused["decision"] is None
     assert decided.status_code == 200
     assert decided.json()["status"] == "decided"
-    assert decided.json()["decision"]["approver"] == APPROVAL["approver"]
+    assert decided.json()["decision"]["approver"] == APPROVER
     types = event_types(events.text)
     assert types[0] == "request_received"
     assert types.index("awaiting_decision") < types.index("decision_recorded")
@@ -81,7 +85,9 @@ async def test_paused_approval_survives_a_restart(settings: Settings) -> None:
         await wait_for_status(api, request_id, "awaiting_decision")
 
     async with running_api(settings) as restarted:
-        decided = await restarted.post(f"/v1/requests/{request_id}/decision", json=APPROVAL)
+        decided = await restarted.post(
+            f"/v1/requests/{request_id}/decision", json=APPROVAL, headers=as_approver(settings)
+        )
 
     assert decided.status_code == 200
     assert decided.json()["status"] == "decided"
@@ -122,13 +128,18 @@ async def test_concurrent_decisions_one_wins_the_other_gets_409(settings: Settin
         await wait_for_status(api, request_id, "awaiting_decision")
         rejection = {
             "outcome": "rejected",
-            "approver": "omar.approver@halden.example",
             "comment": "Duplicate of an existing tool.",
         }
 
         responses = await asyncio.gather(
-            api.post(f"/v1/requests/{request_id}/decision", json=APPROVAL),
-            api.post(f"/v1/requests/{request_id}/decision", json=rejection),
+            api.post(
+                f"/v1/requests/{request_id}/decision", json=APPROVAL, headers=as_approver(settings)
+            ),
+            api.post(
+                f"/v1/requests/{request_id}/decision",
+                json=rejection,
+                headers=as_approver(settings, "omar.approver@halden.example"),
+            ),
         )
         final = (await api.get(f"/v1/requests/{request_id}")).json()
 
@@ -143,8 +154,12 @@ async def test_decision_on_a_request_that_is_not_waiting_is_refused(settings: Se
     async with running_api(settings, specialists=BlockedSpecialists()) as api:
         request_id = (await api.post("/v1/requests", json=submission())).json()["request_id"]
 
-        early = await api.post(f"/v1/requests/{request_id}/decision", json=APPROVAL)
-        unknown = await api.post(f"/v1/requests/{uuid4()}/decision", json=APPROVAL)
+        early = await api.post(
+            f"/v1/requests/{request_id}/decision", json=APPROVAL, headers=as_approver(settings)
+        )
+        unknown = await api.post(
+            f"/v1/requests/{uuid4()}/decision", json=APPROVAL, headers=as_approver(settings)
+        )
 
     assert early.status_code == 409
     assert unknown.status_code == 404
@@ -157,7 +172,8 @@ async def test_rejection_without_a_comment_is_invalid(settings: Settings) -> Non
 
         response = await api.post(
             f"/v1/requests/{request_id}/decision",
-            json={"outcome": "rejected", "approver": "lena.approver@halden.example"},
+            json={"outcome": "rejected"},
+            headers=as_approver(settings),
         )
         still = (await api.get(f"/v1/requests/{request_id}")).json()
 
@@ -171,10 +187,12 @@ async def test_paused_run_from_a_dropped_graph_version_needs_a_restart(
     async with running_api(settings) as api:
         request_id = (await api.post("/v1/requests", json=submission())).json()["request_id"]
         await wait_for_status(api, request_id, "awaiting_decision")
-    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"2"}))
+    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"3"}))
 
     async with running_api(settings) as upgraded:
-        refused = await upgraded.post(f"/v1/requests/{request_id}/decision", json=APPROVAL)
+        refused = await upgraded.post(
+            f"/v1/requests/{request_id}/decision", json=APPROVAL, headers=as_approver(settings)
+        )
         after = (await upgraded.get(f"/v1/requests/{request_id}")).json()
 
     assert refused.status_code == 409
@@ -190,7 +208,9 @@ async def test_same_idempotency_key_returns_the_same_request(settings: Settings)
         changed = await api.post("/v1/requests", json=submission(user_count=999), headers=key)
         request_id = first.json()["request_id"]
         await wait_for_status(api, request_id, "awaiting_decision")
-        await api.post(f"/v1/requests/{request_id}/decision", json=APPROVAL)
+        await api.post(
+            f"/v1/requests/{request_id}/decision", json=APPROVAL, headers=as_approver(settings)
+        )
         events = await api.get(f"/v1/requests/{request_id}/events")
 
     assert again.status_code == 202
@@ -224,7 +244,9 @@ async def test_purge_deletes_documents_and_keeps_the_decision(
     async with running_api(settings) as api:
         request_id = (await api.post("/v1/requests", json=submission())).json()["request_id"]
         await wait_for_status(api, request_id, "awaiting_decision")
-        await api.post(f"/v1/requests/{request_id}/decision", json=APPROVAL)
+        await api.post(
+            f"/v1/requests/{request_id}/decision", json=APPROVAL, headers=as_approver(settings)
+        )
 
         store = ReviewStore(pool)
         checkpointer = postgres_checkpointer(pool)

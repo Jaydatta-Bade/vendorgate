@@ -38,15 +38,17 @@ class SubmissionIn(DomainModel):
 
 
 class DecisionIn(DomainModel):
-    """An approver's decision. A rejection needs a comment."""
+    """An approver's decision. A rejection needs a comment.
+
+    The approver is the authenticated caller, so it is not part of the body.
+    """
 
     outcome: DecisionOutcome
-    approver: str = Field(min_length=1, max_length=200)
     comment: str | None = Field(default=None, min_length=1, max_length=2_000)
 
-    def to_decision(self, request_id: UUID) -> Decision:
-        """Bind the decision to its request (validates the rejection rule)."""
-        return Decision(request_id=request_id, **self.model_dump())
+    def to_decision(self, request_id: UUID, *, approver: str) -> Decision:
+        """Bind the decision to its request and approver (validates the rejection rule)."""
+        return Decision(request_id=request_id, approver=approver, **self.model_dump())
 
 
 class Links(BaseModel):

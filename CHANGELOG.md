@@ -8,6 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Authentication and authorization (`vendorgate.auth`, ADR-0013): RS256
+  caller JWTs on every `/v1` route; requester and approver taken from the
+  token; approvers cannot decide on their own requests; reads limited to the
+  requester, approvers and admins; per-caller rate limits; delegated
+  per-agent tokens on specialist calls.
+- `make dev-keys` and `make dev-token` for a local identity issuer.
+
+### Changed
+
+- API bodies no longer carry `requester` or `approver`.
+- Idempotency keys are unique per requester (migration 0003).
+- Graph version 2 stores the submitting caller in state; version-1 runs
+  paused at approval still resume.
+
 - Orchestrator API (`vendorgate.api`) under `/v1`: submit (JSON or PDF/text
   upload) with `Idempotency-Key`, read, decide, and progress as Server-Sent
   Events; RFC 9457 errors, body size limit, `/healthz` and `/readyz`.

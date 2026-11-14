@@ -15,7 +15,7 @@ from uuid import UUID
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 
-from vendorgate.domain import Decision, ReviewDocuments, VendorRequest
+from vendorgate.domain import Caller, Decision, ReviewDocuments, VendorRequest
 from vendorgate.guardrails import PiiRedactor, TextKind
 from vendorgate.orchestrator.context import ReviewContext
 from vendorgate.orchestrator.graph import ReviewGraph
@@ -36,11 +36,11 @@ def thread_config(request_id: UUID) -> RunnableConfig:
 
 
 async def review_input(
-    request: VendorRequest, documents: ReviewDocuments, redactor: PiiRedactor
+    caller: Caller, request: VendorRequest, documents: ReviewDocuments, redactor: PiiRedactor
 ) -> ReviewInput:
     """Graph input for a new review, with PII already replaced."""
     clean_request, clean_documents = await redact_submission(request, documents, redactor)
-    return {"request": clean_request, "documents": clean_documents}
+    return {"caller": caller, "request": clean_request, "documents": clean_documents}
 
 
 async def decision_command(graph: ReviewGraph, decision: Decision) -> Command[Any]:
@@ -72,6 +72,7 @@ async def decision_command(graph: ReviewGraph, decision: Decision) -> Command[An
 async def start_review(
     graph: ReviewGraph,
     *,
+    caller: Caller,
     request: VendorRequest,
     documents: ReviewDocuments,
     redactor: PiiRedactor,
@@ -79,7 +80,7 @@ async def start_review(
 ) -> dict[str, Any]:
     """Redact the submission and run the graph until it pauses for approval."""
     return await graph.ainvoke(
-        await review_input(request, documents, redactor),
+        await review_input(caller, request, documents, redactor),
         config=thread_config(request.request_id),
         context=context,
     )

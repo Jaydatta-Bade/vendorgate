@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from vendorgate.auth import RateLimiter, TokenVerifier
 from vendorgate.common.config import Settings
 from vendorgate.orchestrator.graph import ReviewGraph
 from vendorgate.orchestrator.worker import ReviewWorker
@@ -17,3 +18,6 @@ class Services:
     store: ReviewStore
     graph: ReviewGraph
     worker: ReviewWorker
+    verifier: TokenVerifier
+    submission_limit: RateLimiter
+    decision_limit: RateLimiter

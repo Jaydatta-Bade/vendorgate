@@ -1,15 +1,13 @@
 """Liveness and readiness probes."""
 
 import asyncio
-from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from vendorgate.api.dependencies import get_services
+from vendorgate.api.dependencies import ServicesDep
 from vendorgate.api.problems import problem_response
-from vendorgate.api.services import Services
 
 router = APIRouter(tags=["health"])
 
@@ -23,7 +21,7 @@ async def healthz() -> dict[str, str]:
 
 
 @router.get("/readyz", response_model=None)
-async def readyz(services: Annotated[Services, Depends(get_services)]) -> JSONResponse:
+async def readyz(services: ServicesDep) -> JSONResponse:
     """The database answers, so requests can be served."""
     try:
         async with asyncio.timeout(_READY_TIMEOUT_S), services.pool.connection() as conn:

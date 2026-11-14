@@ -51,6 +51,8 @@ class ReviewStore:
     ) -> Admission:
         """Record a new request as running, or return the one already admitted under the key.
 
+        Keys are scoped to the requester, so two callers never share one.
+
         Raises:
             IdempotencyConflictError: the key was used for a different submission.
         """
@@ -60,7 +62,7 @@ class ReviewStore:
                 INSERT INTO requests (request_id, requester, vendor_name, product_name,
                                       status, idempotency_key, submission_hash, graph_version)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (idempotency_key) DO NOTHING
+                ON CONFLICT (requester, idempotency_key) DO NOTHING
                 RETURNING {_REQUEST_COLUMNS}
                 """,  # noqa: S608 - column list is a constant
                 (
@@ -83,8 +85,8 @@ class ReviewStore:
 
             cur = await conn.execute(
                 f"SELECT {_REQUEST_COLUMNS}, submission_hash FROM requests "  # noqa: S608
-                "WHERE idempotency_key = %s",
-                (idempotency_key,),
+                "WHERE requester = %s AND idempotency_key = %s",
+                (request.requester, idempotency_key),
             )
             existing = await cur.fetchone()
         if existing is None:  # pragma: no cover - the conflicting row cannot vanish
