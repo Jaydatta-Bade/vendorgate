@@ -19,7 +19,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev
 
 FROM python:3.14.7-slim-trixie AS runtime
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin vendorgate
+# Take Debian's security fixes, and drop pip: nothing is installed at run time,
+# and its vendored copies of certifi, urllib3 and others lag behind ours.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip \
+    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin vendorgate
 WORKDIR /app
 # The project is installed from /app/src, and the packs resolve data/ next to it.
 COPY --from=build /app/.venv ./.venv

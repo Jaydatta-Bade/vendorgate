@@ -58,7 +58,11 @@ jobs:
           sudo tar -xzf "$archive" -C /usr/local/bin trivy
 
       - name: Scan image for fixable high and critical vulnerabilities
-        run: trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress vendorgate:ci
+        # Vulnerabilities only: the gitleaks job scans our files for secrets, and
+        # Trivy's secret scanner flags example values in third-party docstrings.
+        run: >-
+          trivy image --scanners vuln --exit-code 1 --severity HIGH,CRITICAL
+          --ignore-unfixed --no-progress vendorgate:ci
 
       - name: Generate CycloneDX SBOM
         run: trivy image --format cyclonedx --output sbom.cdx.json --no-progress vendorgate:ci
