@@ -27,6 +27,7 @@ from vendorgate.domain.reviews import (
     PolicyReview,
 )
 from vendorgate.domain.task import ReviewTask
+from vendorgate.domain.usage import LLMUsage
 
 __all__ = [
     "AIGovernanceAssessment",
@@ -42,6 +43,7 @@ __all__ = [
     "FindingCategory",
     "Framework",
     "FrameworkResult",
+    "LLMUsage",
     "ParsedRequest",
     "PolicyReview",
     "Recommendation",

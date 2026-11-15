@@ -52,7 +52,7 @@ uv installs Python 3.14 if you don't have it.
 ```bash
 cp .env.example .env
 make setup   # create .venv, install dependencies and git hooks
-make up      # Postgres + pgvector, MLflow, OTel collector, Jaeger
+make up      # Postgres + pgvector, MLflow, OTel collector, Jaeger, Prometheus
 make migrate # apply database migrations and LangGraph checkpoint tables
 make dev-keys # local signing keys for caller and agent tokens (once)
 make check   # lint, type check, tests (integration tests start their own Postgres in Docker)
@@ -63,7 +63,10 @@ make run     # orchestrator API on http://localhost:8000 and the agents on :8101
 |---|---|
 | Orchestrator API docs | http://localhost:8000/docs |
 | MLflow | http://localhost:5000 |
-| Jaeger UI | http://localhost:16686 |
+| Jaeger UI (traces) | http://localhost:16686 |
+| Prometheus (metrics, SLO alerts) | http://localhost:9090 |
+
+What each one shows, and the SLOs: [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md).
 
 `make down` stops the containers and keeps their data volumes.
 

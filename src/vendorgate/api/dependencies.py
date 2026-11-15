@@ -6,10 +6,12 @@ from uuid import UUID
 import structlog
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from opentelemetry import trace
 
 from vendorgate.api.problems import ProblemError
 from vendorgate.api.services import Services
 from vendorgate.auth import InvalidTokenError, RateLimiter, can_read
+from vendorgate.common.telemetry import USER_ID
 from vendorgate.domain import Caller
 from vendorgate.store import RequestRecord
 
@@ -33,8 +35,8 @@ async def require_caller(
 ) -> Caller:
     """The authenticated caller, or 401.
 
-    Also binds the caller's subject to the log context, so every line logged
-    for this request, including by reviews it starts, names the user.
+    Also binds the caller's subject to the log context and the request span,
+    so every line logged and every trace for this request names the user.
     """
     if credentials is None:
         raise ProblemError(401, "a bearer token is required", headers=_CHALLENGE)
@@ -43,6 +45,7 @@ async def require_caller(
     except InvalidTokenError as exc:
         raise ProblemError(401, str(exc), title="Invalid token", headers=_CHALLENGE) from exc
     structlog.contextvars.bind_contextvars(user_id=caller.sub)
+    trace.get_current_span().set_attribute(USER_ID, caller.sub)
     return caller
 
 

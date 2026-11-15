@@ -22,11 +22,11 @@ async def parse_request(state: ReviewState, *, runtime: Runtime[ReviewContext]) 
     the structured request, and the rules send the result to a human.
     """
     try:
-        parsed = await runtime.context.parser.parse(state["request"])
+        result = await runtime.context.parser.parse(state["request"])
     except RequestParseError as exc:
         log.warning("parse_request_failed", error=str(exc))
         return {"failures": [StepFailure(step="parse_request", reason=str(exc)[:500])]}
-    return {"parsed": parsed}
+    return {"parsed": result.parsed, "usage": [result.usage] if result.usage else []}
 
 
 def fan_out(state: ReviewState) -> list[Send]:

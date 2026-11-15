@@ -4,19 +4,28 @@ Each agent gets a client per server with an explicit tool allowlist: the
 model never picks tools, code does, and anything off the list is refused
 before a request is sent. Arguments are size-checked, calls time out, and
 the user the agent acts for travels as a header for the server's logs.
+
+Each call is one span covering the session it opens. The MCP SDK adds a
+span per message and carries the trace context in each request's `_meta`
+(SEP-414), so a traced server joins the same trace.
 """
 
 import json
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx2
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.exceptions import MCPError
 from mcp.types import CallToolResult, TextContent
+from opentelemetry import trace
+from opentelemetry.trace import StatusCode
 
 USER_HEADER = "X-VendorGate-User"
+
+_tracer = trace.get_tracer(__name__)
 
 
 class ToolCallError(Exception):
@@ -51,6 +60,22 @@ class MCPToolClient:
             ToolCallError: for a tool off the allowlist, oversized arguments,
                 a transport failure, or an error result.
         """
+        with _tracer.start_as_current_span(
+            f"mcp {tool}",
+            attributes={
+                "mcp.method.name": "tools/call",
+                "gen_ai.tool.name": tool,
+                "server.address": urlsplit(self._url).hostname or "",
+            },
+        ) as span:
+            try:
+                return await self._call(tool, arguments, user=user)
+            except ToolCallError as exc:
+                span.set_status(StatusCode.ERROR, str(exc)[:200])
+                span.set_attribute("error.type", type(exc.__cause__ or exc).__name__)
+                raise
+
+    async def _call(self, tool: str, arguments: Mapping[str, Any], *, user: str) -> Any:
         if tool not in self._allowed:
             raise ToolCallError(f"tool {tool!r} is not allowed for this agent")
         size = len(json.dumps(arguments))

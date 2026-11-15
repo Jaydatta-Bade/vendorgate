@@ -50,6 +50,13 @@ class StructuredLLM:
         client = anthropic.AsyncAnthropic(
             api_key=api_key.get_secret_value() if api_key else None,
             timeout=settings.llm_timeout_s,
+            # Spans for each call, with token counts but never prompt or reply
+            # text (they hold vendor documents). Trace context stays inside
+            # VendorGate rather than going to the API (ADR-0016).
+            open_telemetry={
+                "propagation": False,
+                "traces": {"enabled": settings.otel_enabled, "content_mode": "metadata_only"},
+            },
         )
         return cls(
             client,

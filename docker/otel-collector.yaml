@@ -14,6 +14,11 @@ exporters:
     endpoint: jaeger:4317
     tls:
       insecure: true
+  # Scraped by Prometheus on the Compose network only.
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
 
 extensions:
   health_check:
@@ -26,3 +31,7 @@ service:
       receivers: [otlp]
       processors: [batch]
       exporters: [otlp/jaeger]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]

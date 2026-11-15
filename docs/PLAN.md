@@ -183,18 +183,22 @@ completes with three live reviews in parallel.
 
 Goal: every request is measurable.
 
-- [ ] Spans carry the user id (`enduser.id`) on every hop (Phase 4 follow-up)
-- [ ] OpenTelemetry tracing: one trace spans orchestrator → A2A → MCP;
+- [x] Spans carry the user id on every hop (Phase 4 follow-up); `user.id`,
+      since `enduser.id` is deprecated in the semantic conventions
+- [x] OpenTelemetry tracing: one trace spans orchestrator → A2A → MCP;
       span per graph node; export OTLP to collector → Jaeger
-- [ ] `trace_id` / `span_id` in every log line
-- [ ] OTel metrics: latency, errors, cost, failed reviews, dropped findings;
-      documented SLOs with example alerts
-- [ ] MLflow: one run per request; per-agent per-turn token usage, latency,
-      cost; model + prompt version tags
-- [ ] `common/cost.py` — price table in config; cost per request in USD
-- [ ] Dashboard (MLflow or a small page): cost/request, p50/p95 latency per
-      agent, tokens per agent
-- [ ] Event-loop guard: test that blocking work runs off-loop
+- [x] `trace_id` / `span_id` in every log line
+- [x] OTel metrics: latency, errors, cost, failed reviews, dropped findings;
+      documented SLOs with alert rules evaluated by Prometheus
+- [x] MLflow: one run per request; per-step token usage, latency, cost;
+      model + prompt version tags
+- [x] `common/cost.py` — price table in config; cost per request in USD
+- [x] Dashboard: MLflow runs (cost/request, tokens per step) and saved
+      Prometheus queries (p50/p95 latency per agent) in `docs/OBSERVABILITY.md`
+- [x] Event-loop guard: test that blocking work runs off-loop
+
+Decision: ADR-0016 (OpenTelemetry end to end, MLflow per review, Prometheus
+for SLOs).
 
 **Done when:** one request shows a single connected trace in Jaeger and a
 populated MLflow run with cost.

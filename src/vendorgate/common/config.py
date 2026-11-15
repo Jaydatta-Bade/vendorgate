@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import AliasChoices, Field, HttpUrl, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from vendorgate.common.cost import ModelPrice
+
 type AppEnv = Literal["dev", "test", "prod"]
 type LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
@@ -29,8 +31,25 @@ class Settings(BaseSettings):
 
     # Kept secret because the DSN carries the database password.
     database_url: SecretStr
-    mlflow_tracking_uri: HttpUrl = HttpUrl("http://localhost:5000")
+    # Telemetry (ADR-0016). Exporters are best-effort: a backend that is down
+    # never fails a review.
+    otel_enabled: bool = True
     otel_exporter_otlp_endpoint: HttpUrl = HttpUrl("http://localhost:4317")
+    otel_trace_sample_ratio: float = Field(default=1.0, ge=0, le=1)
+    otel_metric_export_interval_s: float = Field(default=15.0, gt=0)
+    mlflow_enabled: bool = True
+    mlflow_tracking_uri: HttpUrl = HttpUrl("http://localhost:5000")
+    mlflow_experiment: str = Field(default="vendorgate-reviews", min_length=1)
+    # USD per million tokens, by model id. List prices for prompts up to 100K
+    # tokens, which covers every VendorGate call; a model missing here gets no
+    # cost rather than a wrong one. Override as JSON in VENDORGATE_LLM_PRICES.
+    llm_prices: dict[str, ModelPrice] = Field(
+        default_factory=lambda: {
+            "claude-haiku-5-5": ModelPrice(input_usd_per_mtok=0.10, output_usd_per_mtok=0.50),
+            "claude-sonnet-5-5": ModelPrice(input_usd_per_mtok=2.00, output_usd_per_mtok=10.00),
+            "claude-opus-5-5": ModelPrice(input_usd_per_mtok=4.00, output_usd_per_mtok=20.00),
+        }
+    )
 
     # LLM access. The model has no default so a model name never lives in
     # code; only the orchestrator needs it, so tooling like migrations runs

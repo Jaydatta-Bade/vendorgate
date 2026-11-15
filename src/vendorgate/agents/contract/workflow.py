@@ -88,7 +88,7 @@ class ContractReview:
         result = await self._llm.call(
             system=self._system, user=_user_message(task, clauses), output=ContractDraft
         )
-        budget.record(result.output_tokens)
+        budget.record(input_tokens=result.input_tokens, output_tokens=result.output_tokens)
 
         by_id = {c.id: c for c in clauses}
         chosen = [

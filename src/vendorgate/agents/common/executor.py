@@ -1,8 +1,10 @@
 """Runs one review workflow as an A2A task.
 
 The request carries a `ReviewTask` as a data part; the result goes back as a
-data artifact. Expected failures (bad input, LLM errors, budget, deadline)
-end the task as failed with a reason the orchestrator records.
+data artifact, with a `usage` block beside the workflow's own keys so the
+orchestrator can account for cost. Expected failures (bad input, LLM
+errors, budget, deadline) end the task as failed with a reason the
+orchestrator records.
 """
 
 import asyncio
@@ -13,15 +15,18 @@ from a2a.server.agent_execution import AgentExecutor, RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.tasks import TaskUpdater
 from a2a.types import TaskState
+from opentelemetry import trace
 from pydantic import ValidationError
 
 from vendorgate.agents.common.budget import AgentBudget, BudgetExceededError
 from vendorgate.agents.common.mcp import ToolCallError
 from vendorgate.common.logging import get_logger
+from vendorgate.common.telemetry import USER_ID
 from vendorgate.domain import Caller, ReviewTask
 from vendorgate.llm import LLMCallError
 
 log = get_logger(__name__)
+_tracer = trace.get_tracer(__name__)
 
 type ReviewWorkflow = Callable[[ReviewTask, AgentBudget, Caller], Awaitable[Mapping[str, object]]]
 
@@ -29,6 +34,7 @@ type ReviewWorkflow = Callable[[ReviewTask, AgentBudget, Caller], Awaitable[Mapp
 CALLER_STATE_KEY = "vendorgate.caller"
 
 RESULT_ARTIFACT = "review"
+USAGE_KEY = "usage"
 
 
 class ReviewFailedError(Exception):
@@ -42,10 +48,12 @@ class ReviewExecutor(AgentExecutor):
         self,
         workflow: ReviewWorkflow,
         *,
+        model: str,
         budget: Callable[[], AgentBudget],
         deadline_s: float,
     ) -> None:
         self._workflow = workflow
+        self._model = model
         self._budget = budget
         self._deadline_s = deadline_s
 
@@ -58,18 +66,37 @@ class ReviewExecutor(AgentExecutor):
             await event_queue.enqueue_event(task)
         updater = TaskUpdater(event_queue, task.id, task.context_id)
         await updater.update_status(TaskState.TASK_STATE_WORKING)
-        try:
-            review_task = _review_task(context)
-            caller = _caller(context)
-            async with asyncio.timeout(self._deadline_s):
-                result = await self._workflow(review_task, self._budget(), caller)
-        except TimeoutError:
-            await _fail(updater, f"review did not finish within {self._deadline_s:g}s")
-            return
-        except (ReviewFailedError, LLMCallError, BudgetExceededError, ToolCallError) as exc:
-            await _fail(updater, f"{type(exc).__name__}: {exc}")
-            return
-        await updater.add_artifact([new_data_part(dict(result))], name=RESULT_ARTIFACT)
+        budget = self._budget()
+        reason: str | None = None
+        with _tracer.start_as_current_span("review") as span:
+            try:
+                review_task = _review_task(context)
+                caller = _caller(context)
+                span.set_attribute(USER_ID, caller.sub)
+                async with asyncio.timeout(self._deadline_s):
+                    result = await self._workflow(review_task, budget, caller)
+            except TimeoutError:
+                reason = f"review did not finish within {self._deadline_s:g}s"
+            except (ReviewFailedError, LLMCallError, BudgetExceededError, ToolCallError) as exc:
+                reason = f"{type(exc).__name__}: {exc}"
+            span.set_attributes(
+                {
+                    "vendorgate.llm_calls": budget.llm_calls,
+                    "vendorgate.output_tokens": budget.output_tokens,
+                }
+            )
+            if reason is not None:
+                span.set_status(trace.StatusCode.ERROR, reason[:200])
+                await _fail(updater, reason)
+                return
+        usage = {
+            "model": self._model,
+            "llm_calls": budget.llm_calls,
+            "input_tokens": budget.input_tokens,
+            "output_tokens": budget.output_tokens,
+        }
+        payload = dict(result) | {USAGE_KEY: usage}
+        await updater.add_artifact([new_data_part(payload)], name=RESULT_ARTIFACT)
         await updater.complete()
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:

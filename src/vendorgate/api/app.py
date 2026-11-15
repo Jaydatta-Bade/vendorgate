@@ -15,12 +15,14 @@ from vendorgate.api.services import Services
 from vendorgate.auth import RateLimiter, ServiceTokenIssuer, TokenVerifier
 from vendorgate.common.config import AgentMode, Settings, get_settings
 from vendorgate.common.logging import configure_logging, get_logger
+from vendorgate.common.telemetry import configure_telemetry, instrument_app
 from vendorgate.domain import ReviewKind
 from vendorgate.guardrails import PiiRedactor, PresidioRedactor
 from vendorgate.orchestrator.a2a_client import A2ASpecialistClient
 from vendorgate.orchestrator.checkpoint import postgres_checkpointer
 from vendorgate.orchestrator.context import ReviewContext
 from vendorgate.orchestrator.graph import build_graph
+from vendorgate.orchestrator.mlflow_log import MlflowReviewLog, ReviewRunLog
 from vendorgate.orchestrator.parsing import AnthropicRequestParser, RequestParser
 from vendorgate.orchestrator.specialists import (
     DisabledSpecialistClient,
@@ -42,14 +44,19 @@ def create_app(
     parser: RequestParser | None = None,
     specialists: SpecialistClient | None = None,
     redactor: PiiRedactor | None = None,
+    run_log: ReviewRunLog | None = None,
 ) -> FastAPI:
     """Build the orchestrator API.
 
     The keyword arguments replace the real clients, for tests. Without
     `specialists`, each review goes where its `*_review_mode` setting says:
-    a stub, its A2A agent, or nowhere (disabled).
+    a stub, its A2A agent, or nowhere (disabled). Without `run_log`, reviews
+    are logged to MLflow when `mlflow_enabled` is set.
     """
     settings = settings or get_settings()
+    configure_telemetry(settings, "vendorgate-orchestrator")
+    if run_log is None and settings.mlflow_enabled:
+        run_log = MlflowReviewLog.from_settings(settings)
     # Fail at start-up, not on the first request, when a key is missing.
     verifier = TokenVerifier(
         _read_key(settings.jwt_public_key_path),
@@ -95,6 +102,8 @@ def create_app(
                 context,
                 pii,
                 max_concurrent_reviews=settings.max_concurrent_reviews,
+                prices=settings.llm_prices,
+                run_log=run_log,
             )
             app.state.services = Services(
                 settings=settings,
@@ -127,6 +136,7 @@ def create_app(
     install_problem_handlers(app)
     app.include_router(health.router)
     app.include_router(requests.router)
+    instrument_app(app, settings)
     return app
 
 

@@ -123,7 +123,7 @@ class PolicyReview:
     async def _ask[T: BaseModel](self, user: str, output: type[T], budget: AgentBudget) -> T:
         budget.before_call()
         result = await self._llm.call(system=self._system, user=user, output=output)
-        budget.record(result.output_tokens)
+        budget.record(input_tokens=result.input_tokens, output_tokens=result.output_tokens)
         return result.output
 
     async def _retrieve(self, queries: list[str], caller: Caller) -> dict[int, PolicyChunk]:

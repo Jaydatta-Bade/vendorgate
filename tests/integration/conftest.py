@@ -120,6 +120,7 @@ async def running_api(settings: Settings, **overrides: Any) -> AsyncIterator[htt
         parser=overrides.get("parser", FakeParser()),
         specialists=overrides.get("specialists", RecordingSpecialists()),
         redactor=overrides.get("redactor", IdentityRedactor()),
+        run_log=overrides.get("run_log"),
     )
     transport = httpx.ASGITransport(app=app)
     async with (

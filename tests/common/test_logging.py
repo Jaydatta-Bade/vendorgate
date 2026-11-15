@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 import structlog
+from opentelemetry import trace
 
 from vendorgate.common.logging import REDACTED, bind_request_id, configure_logging, get_logger
 
@@ -135,3 +136,21 @@ def test_console_renderer_is_human_readable(capsys: pytest.CaptureFixture[str]) 
     out = capsys.readouterr().out
     assert "plain_text" in out
     assert not out.lstrip().startswith("{")
+
+
+@pytest.mark.usefixtures("spans")
+def test_lines_logged_inside_a_span_carry_its_trace_and_span_ids(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging()
+    logger = get_logger("vendorgate.test")
+
+    with trace.get_tracer("test").start_as_current_span("work") as span:
+        logger.info("inside")
+    logger.info("outside")
+
+    inside, outside = read_lines(capsys)
+    context = span.get_span_context()
+    assert inside["trace_id"] == f"{context.trace_id:032x}"
+    assert inside["span_id"] == f"{context.span_id:016x}"
+    assert "trace_id" not in outside

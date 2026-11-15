@@ -9,6 +9,7 @@ from vendorgate.domain import (
     Caller,
     Decision,
     DecisionOutcome,
+    LLMUsage,
     ParsedRequest,
     ReviewKind,
     ReviewTask,
@@ -20,11 +21,19 @@ from vendorgate.guardrails import TextKind
 from vendorgate.orchestrator.checkpoint import checkpoint_serializer
 from vendorgate.orchestrator.context import ReviewContext
 from vendorgate.orchestrator.graph import ReviewGraph, build_graph
-from vendorgate.orchestrator.parsing import RequestParseError
+from vendorgate.orchestrator.parsing import ParseResult, RequestParseError
 from vendorgate.orchestrator.specialists import SpecialistPayload, StubSpecialistClient
 
 PARSED = ParsedRequest(summary="Parsed for tests.", automated_decisions_about_people=False)
 REQUESTER = Caller(sub="mira.koenig@halden.example", roles=frozenset({Role.REQUESTER}))
+PARSE_USAGE = LLMUsage(
+    step="parse_request",
+    model="claude-test-model",
+    llm_calls=1,
+    input_tokens=400,
+    output_tokens=100,
+    duration_s=1.5,
+)
 
 
 class FakeParser:
@@ -33,10 +42,10 @@ class FakeParser:
     def __init__(self, error: str | None = None) -> None:
         self._error = error
 
-    async def parse(self, request: VendorRequest) -> ParsedRequest:
+    async def parse(self, request: VendorRequest) -> ParseResult:
         if self._error:
             raise RequestParseError(self._error)
-        return PARSED
+        return ParseResult(PARSED, PARSE_USAGE)
 
 
 class RecordingRecorder:

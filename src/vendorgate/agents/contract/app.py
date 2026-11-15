@@ -26,6 +26,7 @@ def create_app(
     """Build the agent. `llm` and `mcp_transport` replace the real clients, for tests."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, json=settings.log_json)
+    llm = llm or StructuredLLM.from_settings(settings)
     clauselens = ClauseLens(
         MCPToolClient(
             str(settings.clauselens_url),
@@ -36,13 +37,14 @@ def create_app(
         )
     )
     review = ContractReview(
-        llm or StructuredLLM.from_settings(settings),
+        llm,
         clauselens,
         load_prompt(PROMPT_COMPONENT, settings.contract_prompt_version),
         max_clauses=settings.contract_max_clauses,
     )
     executor = ReviewExecutor(
         review,
+        model=llm.model,
         budget=lambda: AgentBudget(settings.agent_max_llm_calls, settings.agent_max_output_tokens),
         deadline_s=settings.agent_time_limit_s,
     )
@@ -54,9 +56,10 @@ def create_app(
         ),
         skill_id="contract_review",
         skill_description="Takes a ReviewTask; returns {findings: [...]} with verified quotes.",
+        service="vendorgate-contract",
         url=str(settings.contract_agent_url),
     )
     verifier = DelegatedTokenVerifier(
         settings.service_public_key_path.read_bytes(), audience=agent_audience(ReviewKind.CONTRACT)
     )
-    return build_agent_app(spec, executor, verifier)
+    return build_agent_app(spec, executor, verifier, settings)

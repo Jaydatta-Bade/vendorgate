@@ -21,11 +21,12 @@ from tests.orchestrator.conftest import RecordingSpecialists
 from tests.pdfs import text_pdf
 from vendorgate.api.problems import PROBLEM_JSON
 from vendorgate.common.config import Settings
-from vendorgate.domain import ParsedRequest, ReviewKind, ReviewTask, VendorRequest
+from vendorgate.domain import ReviewKind, ReviewTask, VendorRequest
 from vendorgate.domain.base import utc_now
 from vendorgate.guardrails import TextKind
 from vendorgate.orchestrator import runner
 from vendorgate.orchestrator.checkpoint import postgres_checkpointer
+from vendorgate.orchestrator.parsing import ParseResult
 from vendorgate.orchestrator.specialists import SpecialistPayload
 from vendorgate.packs import load_vendor_pack
 from vendorgate.retention import purge_expired_documents
@@ -187,7 +188,7 @@ async def test_paused_run_from_a_dropped_graph_version_needs_a_restart(
     async with running_api(settings) as api:
         request_id = (await api.post("/v1/requests", json=submission())).json()["request_id"]
         await wait_for_status(api, request_id, "awaiting_decision")
-    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"3"}))
+    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"next"}))
 
     async with running_api(settings) as upgraded:
         refused = await upgraded.post(
@@ -314,7 +315,7 @@ async def test_health_and_readiness(settings: Settings) -> None:
 
 
 class BrokenParser:
-    async def parse(self, request: VendorRequest) -> ParsedRequest:
+    async def parse(self, request: VendorRequest) -> ParseResult:
         raise RuntimeError("parser crashed")
 
 

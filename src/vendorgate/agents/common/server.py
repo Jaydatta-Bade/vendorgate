@@ -23,11 +23,14 @@ from a2a.types import (
     StringList,
 )
 from fastapi import FastAPI, Request
+from opentelemetry import trace
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from vendorgate.agents.common.executor import CALLER_STATE_KEY, ReviewExecutor
 from vendorgate.api.problems import problem_response
 from vendorgate.auth import DelegatedTokenVerifier, InvalidTokenError
+from vendorgate.common.config import Settings
+from vendorgate.common.telemetry import USER_ID, configure_telemetry, instrument_app
 
 CARD_PATH = "/.well-known/agent-card.json"
 RPC_PATH = "/"
@@ -45,6 +48,8 @@ class AgentSpec:
     skill_id: str
     skill_description: str
     url: str
+    # OpenTelemetry service name, e.g. "vendorgate-contract".
+    service: str
     version: str = "0.1.0"
 
 
@@ -108,6 +113,7 @@ class DelegatedAuthMiddleware:
             await self._reject(scope, receive, send, str(exc))
             return
         scope.setdefault("state", {})[CALLER_STATE_KEY] = caller
+        trace.get_current_span().set_attribute(USER_ID, caller.sub)
         with structlog.contextvars.bound_contextvars(user_id=caller.sub):
             await self.app(scope, receive, send)
 
@@ -128,9 +134,10 @@ class _CallerContextBuilder(DefaultServerCallContextBuilder):
 
 
 def build_agent_app(
-    spec: AgentSpec, executor: ReviewExecutor, verifier: DelegatedTokenVerifier
+    spec: AgentSpec, executor: ReviewExecutor, verifier: DelegatedTokenVerifier, settings: Settings
 ) -> FastAPI:
-    """An A2A server for one specialist."""
+    """An A2A server for one specialist, traced as `spec.service`."""
+    configure_telemetry(settings, spec.service)
     card = agent_card(spec)
     handler = DefaultRequestHandler(
         agent_executor=executor, task_store=InMemoryTaskStore(), agent_card=card
@@ -149,4 +156,6 @@ def build_agent_app(
         return {"status": "ok"}
 
     app.add_middleware(DelegatedAuthMiddleware, verifier=verifier)
+    # Outermost, so the request span is current inside the auth middleware.
+    instrument_app(app, settings)
     return app

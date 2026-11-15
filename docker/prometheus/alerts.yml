@@ -1,0 +1,55 @@
+# SLO alerts for VendorGate (docs/OBSERVABILITY.md). Metric names are the
+# OTel instruments as the collector's Prometheus exporter renders them.
+groups:
+  - name: vendorgate-slos
+    rules:
+      - alert: ReviewLatencySLOBreached
+        # SLO: 95% of reviews reach the approval pause within 60 s.
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(vendorgate_review_duration_seconds_bucket{outcome="awaiting_decision"}[30m]))
+          ) > 60
+        for: 15m
+        labels:
+          severity: page
+        annotations:
+          summary: p95 review time above 60 s for 15 minutes
+
+      - alert: DegradedReviewRateHigh
+        # SLO: under 2% of reviews have a failed step (and so go to manual review).
+        expr: |
+          sum(rate(vendorgate_review_duration_seconds_count{degraded="true"}[1h]))
+            / sum(rate(vendorgate_review_duration_seconds_count[1h])) > 0.02
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: more than 2% of reviews had a failed step in the last hour
+
+      - alert: ReviewRunsFailing
+        # Runs that end in `failed` never reach a human; any is worth a look.
+        expr: increase(vendorgate_review_duration_seconds_count{outcome="failed"}[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: a review run failed outright in the last 15 minutes
+
+      - alert: CostPerReviewHigh
+        # Budget: average LLM cost per review at most USD 0.05.
+        expr: |
+          sum(rate(vendorgate_llm_cost_usd_total[1h]))
+            / sum(rate(vendorgate_review_duration_seconds_count[1h])) > 0.05
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: average LLM cost per review above USD 0.05 over the last hour
+
+      - alert: UnpricedModelInUse
+        # A model without a price in VENDORGATE_LLM_PRICES makes cost reports wrong.
+        expr: increase(vendorgate_llm_unpriced_steps_total[1h]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: an LLM model without a configured price was used

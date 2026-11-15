@@ -62,7 +62,7 @@ GitHub Actions · Docker Compose
 
 ```bash
 make setup      # uv sync + pre-commit install
-make up         # docker compose: postgres, mlflow, otel collector, jaeger
+make up         # docker compose: postgres, mlflow, otel collector, jaeger, prometheus
 make down       # stop infra (volumes kept)
 make migrate    # alembic upgrade head + LangGraph checkpoint tables
 make ingest-policies  # load data/policies into AnchorAG (sibling checkout)
@@ -90,5 +90,6 @@ make evals      # golden-set + adversarial evals, logs to MLflow
 | AnchorAG MCP (host, ../anchorag) | 8120 |
 | MLflow | 5000 |
 | Jaeger UI | 16686 |
+| Prometheus | 9090 |
 | OTel collector (OTLP gRPC / HTTP) | 4317 / 4318 |
 | Postgres | 5432 |

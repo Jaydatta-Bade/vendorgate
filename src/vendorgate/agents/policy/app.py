@@ -26,6 +26,7 @@ def create_app(
     """Build the agent. `llm` and `mcp_transport` replace the real clients, for tests."""
     settings = settings or get_settings()
     configure_logging(settings.log_level, json=settings.log_json)
+    llm = llm or StructuredLLM.from_settings(settings)
     anchorag = AnchorAG(
         MCPToolClient(
             str(settings.anchorag_url),
@@ -37,7 +38,7 @@ def create_app(
         collection=settings.policy_collection,
     )
     review = PolicyReview(
-        llm or StructuredLLM.from_settings(settings),
+        llm,
         anchorag,
         load_prompt(PROMPT_COMPONENT, settings.policy_prompt_version),
         max_queries=settings.policy_max_queries,
@@ -46,6 +47,7 @@ def create_app(
     )
     executor = ReviewExecutor(
         review,
+        model=llm.model,
         budget=lambda: AgentBudget(settings.agent_max_llm_calls, settings.agent_max_output_tokens),
         deadline_s=settings.agent_time_limit_s,
     )
@@ -57,9 +59,10 @@ def create_app(
         ),
         skill_id="policy_review",
         skill_description="Takes a ReviewTask; returns {findings: [...]} citing policy passages.",
+        service="vendorgate-policy",
         url=str(settings.policy_agent_url),
     )
     verifier = DelegatedTokenVerifier(
         settings.service_public_key_path.read_bytes(), audience=agent_audience(ReviewKind.POLICY)
     )
-    return build_agent_app(spec, executor, verifier)
+    return build_agent_app(spec, executor, verifier, settings)

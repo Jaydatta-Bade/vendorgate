@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Observability (ADR-0016, `docs/OBSERVABILITY.md`): one OpenTelemetry trace
+  per review across the orchestrator, agents, LLM and MCP calls, with
+  `user.id` on spans and `trace_id`/`span_id` in every log line; per-step LLM
+  usage reported by the agents and priced from `VENDORGATE_LLM_PRICES`;
+  review, agent, token and cost metrics; Prometheus with SLO alert rules;
+  one MLflow run per review. Graph version 3 (adds `usage`); versions 1 and
+  2 still resume at approval.
+- Test that PDF parsing and PII redaction stay off the event loop.
+
 - Policy & Security agent over A2A (`vendorgate.agents.policy`, port 8102):
   planned searches over AnchorAG's MCP `search`, a relevance floor, one
   follow-up round for uncovered topics, and quotes checked against the cited

@@ -300,7 +300,7 @@ async def test_run_paused_under_a_resumable_older_version_completes(
     context = make_context()
     await run(graph, pack, context)
     # The next release bumps the version and still lists this one.
-    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({GRAPH_VERSION, "3"}))
+    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({GRAPH_VERSION, "next"}))
 
     done = await submit_decision(graph, decision=approve(pack.request), context=context)
 
@@ -313,7 +313,7 @@ async def test_run_paused_under_a_dropped_version_is_not_resumed(
     pack = load_vendor_pack("tallyboard")
     context = make_context()
     await run(graph, pack, context)
-    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"3"}))
+    monkeypatch.setattr(runner, "RESUMABLE_GRAPH_VERSIONS", frozenset({"next"}))
 
     with pytest.raises(IncompatibleGraphVersionError, match=f"graph version '{GRAPH_VERSION}'"):
         await submit_decision(graph, decision=approve(pack.request), context=context)

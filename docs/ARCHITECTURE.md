@@ -24,7 +24,7 @@ and hands a human a scored, cited summary to approve or reject.
 │ └ MCP:ClauseLens│ │ └ MCP:AnchorAG   │ │ └ framework packs │
 └─────────────────┘ └──────────────────┘ └───────────────────┘
 
- Postgres (checkpoints, records) · MLflow · OTel collector → Jaeger
+ Postgres (checkpoints, records) · MLflow · OTel collector → Jaeger, Prometheus
 ```
 
 | Component | Agent or code | Responsibility |
@@ -241,12 +241,20 @@ Controls are enforced in code, not prompts. See ADR-0007 for the full table.
 
 ## Observability
 
-- One OTel trace per request across all services; span per graph node,
-  per A2A call, per MCP tool call. Attributes: request id, user id, agent,
-  model, tokens.
-- One MLflow run per request: tokens and cost per agent per turn, latency,
-  model and prompt version tags.
-- Cost = tokens × price table from config.
+Details, metric names, queries and SLOs: [`OBSERVABILITY.md`](OBSERVABILITY.md);
+decisions: ADR-0016.
+
+- One OTel trace per review run across the orchestrator, the agents and
+  their MCP calls: a span per graph node, per A2A call, per LLM call (from
+  the Anthropic SDK, no prompt text) and per MCP call. Spans carry
+  `user.id` and `vendorgate.request_id`; logs carry `trace_id`/`span_id`.
+- Agents report LLM usage beside their findings; the orchestrator keeps it
+  per step in graph state (`usage`) and prices it from `llm_prices`.
+- Metrics (review and agent latency, tokens, cost, failed steps, dropped
+  findings) go through the collector to Prometheus, which evaluates the SLO
+  alerts.
+- One MLflow run per review: cost, tokens and duration per step, with
+  model, prompt, graph version, tier and decision tags.
 
 ## Failure handling
 

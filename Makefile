@@ -8,7 +8,7 @@ setup:  ## Create .venv, install dependencies and git hooks
 	uv sync --locked
 	uv run pre-commit install
 
-up:  ## Start infra: Postgres + pgvector, MLflow, OTel collector, Jaeger
+up:  ## Start infra: Postgres + pgvector, MLflow, OTel collector, Jaeger, Prometheus
 	docker compose up -d --build --wait
 
 down:  ## Stop infra (data volumes are kept)

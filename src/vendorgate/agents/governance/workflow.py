@@ -83,7 +83,7 @@ class GovernanceReview:
         result = await self._llm.call(
             system=self._system, user=_user_message(task), output=GovernanceDraft
         )
-        budget.record(result.output_tokens)
+        budget.record(input_tokens=result.input_tokens, output_tokens=result.output_tokens)
         return self._payload(result.output)
 
     def _payload(self, draft: GovernanceDraft) -> dict[str, Any]:

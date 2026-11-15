@@ -1,8 +1,8 @@
 """Graph state for one vendor review.
 
 Each review branch writes its own key, so parallel branches never touch the
-same value; only `failures` and `dropped_findings`, which several branches
-may write, have reducers. `aggregate` then merges everything into one
+same value; only `failures`, `dropped_findings` and `usage`, which several
+branches may write, have reducers. `aggregate` then merges everything into one
 ordered `findings` list for the rules.
 """
 
@@ -16,6 +16,7 @@ from vendorgate.domain import (
     Caller,
     ContractReview,
     Decision,
+    LLMUsage,
     ParsedRequest,
     PolicyReview,
     ReviewDocuments,
@@ -33,8 +34,10 @@ from vendorgate.domain.base import DomainModel
 #
 # 2: state carries the submitting `caller` (Phase 4). Version 1 runs paused
 # at approval still resume, because `approval` and `act` never read it.
-GRAPH_VERSION = "2"
-RESUMABLE_GRAPH_VERSIONS = frozenset({"1", GRAPH_VERSION})
+# 3: state carries LLM `usage` per step (Phase 6). Earlier runs paused at
+# approval still resume; they simply have no usage recorded.
+GRAPH_VERSION = "3"
+RESUMABLE_GRAPH_VERSIONS = frozenset({"1", "2", GRAPH_VERSION})
 
 
 class StepFailure(DomainModel):
@@ -77,6 +80,7 @@ class ReviewState(TypedDict):
     ai_governance_review: AIGovernanceAssessment | None
     failures: Annotated[list[StepFailure], operator.add]
     dropped_findings: Annotated[int, operator.add]
+    usage: Annotated[list[LLMUsage], operator.add]
     findings: list[ReviewFinding]
     score: RiskScore | None
     decision: Decision | None

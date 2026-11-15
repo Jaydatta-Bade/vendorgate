@@ -64,9 +64,16 @@ async def test_returns_validated_parse_and_fences_the_request() -> None:
         sent.append(json.loads(request.content))
         return httpx2.Response(200, json=message(json.dumps(PARSED)))
 
-    parsed = await parser_for(handler).parse(vendor_request())
+    result = await parser_for(handler).parse(vendor_request())
 
-    assert parsed.affected_groups == (AffectedGroup.EMPLOYEES,)
+    assert result.parsed.affected_groups == (AffectedGroup.EMPLOYEES,)
+    assert result.usage is not None
+    assert (result.usage.step, result.usage.model, result.usage.llm_calls) == (
+        "parse_request",
+        MODEL,
+        1,
+    )
+    assert (result.usage.input_tokens, result.usage.output_tokens) == (10, 10)
     body = sent[0]
     assert body["model"] == MODEL
     assert body["output_config"]["effort"] == "low"
@@ -123,3 +130,21 @@ async def test_empty_reply_is_a_parse_error() -> None:
 
     with pytest.raises(RequestParseError, match="no structured output"):
         await parser.parse(vendor_request())
+
+
+@pytest.mark.usefixtures("isolated_env")
+def test_llm_client_traces_without_content_or_outbound_trace_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    # The environment can switch content capture on; settings must win.
+    monkeypatch.setenv("ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE", "content")
+    settings = Settings(
+        database_url="postgresql://u:p@localhost/db",  # type: ignore[arg-type]
+        llm_model=MODEL,
+    )
+
+    options = StructuredLLM.from_settings(settings)._client.open_telemetry
+
+    assert options["propagation"] is False
+    assert options["traces"]["content_mode"] == "metadata_only"
