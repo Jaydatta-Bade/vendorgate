@@ -60,6 +60,22 @@ services:
     ports:
       - "127.0.0.1:${JAEGER_UI_HOST_PORT:-16686}:16686"
 
+  # ClauseLens MCP server for the Contract agent, built from a sibling checkout
+  # (CLAUSELENS_DIR, default ../clauselens-mcp; never modified). Started by
+  # `make run` and by the `app` profile. Its per-IP rate limit is lifted
+  # because only the Contract agent calls it.
+  clauselens:
+    profiles: [clauselens, app]
+    build:
+      context: ./docker/clauselens
+      additional_contexts:
+        clauselens: ${CLAUSELENS_DIR:-../clauselens-mcp}
+    image: vendorgate-clauselens:local
+    environment:
+      RATELIMIT_REQUESTS: "1000000"
+    ports:
+      - "127.0.0.1:${CLAUSELENS_HOST_PORT:-8110}:8000"
+
   # Application services: `docker compose --profile app up -d --build`.
   # Needs `make dev-keys` and `make migrate` first; reviews that are not yet
   # served by an agent stay on stubs.
@@ -71,6 +87,7 @@ services:
     environment:
       VENDORGATE_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       VENDORGATE_AI_GOVERNANCE_AGENT_URL: http://ai-governance:8103
+      VENDORGATE_CONTRACT_AGENT_URL: http://contract:8101
       VENDORGATE_JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       VENDORGATE_SERVICE_SIGNING_KEY_PATH: /keys/service_private.pem
     volumes:
@@ -82,6 +99,8 @@ services:
       postgres:
         condition: service_healthy
       ai-governance:
+        condition: service_started
+      contract:
         condition: service_started
 
   ai-governance:
@@ -97,6 +116,25 @@ services:
       - ./.dev/service_public.pem:/keys/service_public.pem:ro
     ports:
       - "127.0.0.1:${AI_GOVERNANCE_HOST_PORT:-8103}:8103"
+
+
+  contract:
+    profiles: [app]
+    image: vendorgate:local
+    command: ["uvicorn", "vendorgate.agents.contract.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8101"]
+    env_file: .env
+    environment:
+      VENDORGATE_DATABASE_URL: postgresql://unused@postgres/unused
+      VENDORGATE_CONTRACT_AGENT_URL: http://contract:8101
+      VENDORGATE_CLAUSELENS_URL: http://clauselens:8000/mcp
+      VENDORGATE_SERVICE_PUBLIC_KEY_PATH: /keys/service_public.pem
+    volumes:
+      - ./.dev/service_public.pem:/keys/service_public.pem:ro
+    ports:
+      - "127.0.0.1:${CONTRACT_HOST_PORT:-8101}:8101"
+    depends_on:
+      clauselens:
+        condition: service_healthy
 
 volumes:
   pgdata:

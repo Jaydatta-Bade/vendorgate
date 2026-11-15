@@ -16,13 +16,17 @@ from a2a.types import TaskState
 from pydantic import ValidationError
 
 from vendorgate.agents.common.budget import AgentBudget, BudgetExceededError
+from vendorgate.agents.common.mcp import ToolCallError
 from vendorgate.common.logging import get_logger
-from vendorgate.domain import ReviewTask
+from vendorgate.domain import Caller, ReviewTask
 from vendorgate.llm import LLMCallError
 
 log = get_logger(__name__)
 
-type ReviewWorkflow = Callable[[ReviewTask, AgentBudget], Awaitable[Mapping[str, object]]]
+type ReviewWorkflow = Callable[[ReviewTask, AgentBudget, Caller], Awaitable[Mapping[str, object]]]
+
+# Where the auth middleware leaves the verified caller for the executor.
+CALLER_STATE_KEY = "vendorgate.caller"
 
 RESULT_ARTIFACT = "review"
 
@@ -56,12 +60,13 @@ class ReviewExecutor(AgentExecutor):
         await updater.update_status(TaskState.TASK_STATE_WORKING)
         try:
             review_task = _review_task(context)
+            caller = _caller(context)
             async with asyncio.timeout(self._deadline_s):
-                result = await self._workflow(review_task, self._budget())
+                result = await self._workflow(review_task, self._budget(), caller)
         except TimeoutError:
             await _fail(updater, f"review did not finish within {self._deadline_s:g}s")
             return
-        except (ReviewFailedError, LLMCallError, BudgetExceededError) as exc:
+        except (ReviewFailedError, LLMCallError, BudgetExceededError, ToolCallError) as exc:
             await _fail(updater, f"{type(exc).__name__}: {exc}")
             return
         await updater.add_artifact([new_data_part(dict(result))], name=RESULT_ARTIFACT)
@@ -70,6 +75,13 @@ class ReviewExecutor(AgentExecutor):
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
         """Reviews are short and not cancellable."""
         raise NotImplementedError("review tasks cannot be cancelled")
+
+
+def _caller(context: RequestContext) -> Caller:
+    caller = context.call_context.state.get(CALLER_STATE_KEY)
+    if not isinstance(caller, Caller):
+        raise ReviewFailedError("no verified caller on the request")
+    return caller
 
 
 def _review_task(context: RequestContext) -> ReviewTask:

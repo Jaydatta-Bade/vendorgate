@@ -48,3 +48,10 @@ def a2a_client(http: httpx.AsyncClient, *, backoff_s: float = 0) -> A2ASpecialis
     return A2ASpecialistClient(
         {ReviewKind.AI_GOVERNANCE: GOVERNANCE_URL}, http, timeout_s=5, backoff_s=backoff_s
     )
+
+
+CONTRACT_URL = "http://contract.test"
+
+
+def contract_client(http: httpx.AsyncClient) -> A2ASpecialistClient:
+    return A2ASpecialistClient({ReviewKind.CONTRACT: CONTRACT_URL}, http, timeout_s=5, backoff_s=0)

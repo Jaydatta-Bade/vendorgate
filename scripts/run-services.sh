@@ -15,6 +15,10 @@ serve() {
   pids+=($!)
 }
 
+# ClauseLens runs in a container built from the sibling checkout (ADR-0008).
+docker compose --profile clauselens up -d --build --wait clauselens
+
+serve vendorgate.agents.contract.app:create_app 8101
 serve vendorgate.agents.governance.app:create_app 8103
 serve vendorgate.api.app:create_app 8000
 

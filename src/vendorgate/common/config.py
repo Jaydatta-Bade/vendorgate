@@ -77,7 +77,7 @@ class Settings(BaseSettings):
 
     # Specialist agents (ADR-0014). Each review runs as `stub` (canned,
     # until its agent exists), `a2a`, or `disabled` (recorded as failed).
-    contract_review_mode: AgentMode = "stub"
+    contract_review_mode: AgentMode = "a2a"
     policy_review_mode: AgentMode = "stub"
     ai_governance_review_mode: AgentMode = "a2a"
     contract_agent_url: HttpUrl = HttpUrl("http://127.0.0.1:8101")
@@ -91,6 +91,15 @@ class Settings(BaseSettings):
     agent_max_llm_calls: int = Field(default=4, ge=1)
     agent_max_output_tokens: int = Field(default=16_000, ge=256)
     ai_governance_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
+    contract_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
+    # One review reads at most this many clauses; longer contracts go to a human.
+    contract_max_clauses: int = Field(default=400, ge=1)
+
+    # MCP tool servers used by the agents.
+    clauselens_url: HttpUrl = HttpUrl("http://127.0.0.1:8110/mcp")
+    mcp_timeout_s: float = Field(default=30.0, gt=0)
+    # Contracts go to ClauseLens whole, so this sits above the document limit.
+    mcp_max_argument_chars: int = Field(default=1_000_000, ge=1_000)
 
     # Per caller, per minute.
     submissions_per_minute: int = Field(default=10, ge=1)

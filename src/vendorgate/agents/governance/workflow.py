@@ -15,6 +15,7 @@ from vendorgate.agents.common import AgentBudget, ReviewFailedError
 from vendorgate.common.logging import get_logger
 from vendorgate.domain import (
     AIRiskLevel,
+    Caller,
     Citation,
     CitationSource,
     Framework,
@@ -74,7 +75,9 @@ class GovernanceReview:
         self._packs = packs
         self._system = system_prompt + "\n\n" + _describe_packs(packs)
 
-    async def __call__(self, task: ReviewTask, budget: AgentBudget) -> dict[str, Any]:
+    async def __call__(
+        self, task: ReviewTask, budget: AgentBudget, caller: Caller
+    ) -> dict[str, Any]:
         """Assess `task` and return an AI Governance payload (see `validate_ai_governance`)."""
         budget.before_call()
         result = await self._llm.call(

@@ -36,7 +36,7 @@ and hands a human a scored, cited summary to approve or reject.
 | store (`vendorgate.store`) | code | `requests`, `decisions`, append-only `audit_events` in Postgres |
 | `intake` | code | Scan for prompt injection, initialise state (caller identity in Phase 4) |
 | `parse_request` | 1 LLM call | Structured extraction: summary, affected groups, automated decisions, open questions |
-| Contract Risk | agent (A2A, 5b) | Clause-level risk via ClauseLens tools |
+| Contract Risk | agent (A2A, :8101) | Clauses from ClauseLens, one LLM call to name risky ones, quotes verified verbatim |
 | Policy & Security | agent (A2A, 5c) | Agentic RAG over internal policies; cited gaps |
 | AI Governance | agent (A2A, :8103) | Intended use against EU AI Act, NIST AI RMF and ISO/IEC 42001 packs (ADR-0006); one LLM call, findings built from the packs |
 | `aggregate` | code | Merge intake and review findings; dedupe; stable order |
@@ -194,8 +194,12 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
   holding the `ReviewTask`; output is a data artifact on the completed task,
   validated by the orchestrator's output guardrail. A failed task carries
   its reason. See ADR-0014.
-- **MCP** — ClauseLens (`segment_clauses`, `verify_spans`, risk taxonomy
-  resources) and AnchorAG (`search`) consumed as tool servers.
+- **MCP** — ClauseLens (`segment_clauses`, `verify_spans`) and AnchorAG
+  (`search`, Phase 5c) consumed as tool servers over streamable HTTP. Each
+  agent has a per-server tool allowlist and argument size limit; the user
+  it acts for is sent as `X-VendorGate-User` for the server's logs.
+  ClauseLens runs as a local container built from `../clauselens-mcp` and is
+  reachable only from the Contract agent in Compose.
 
 ## Identity
 

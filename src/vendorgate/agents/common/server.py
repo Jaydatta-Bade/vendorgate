@@ -3,8 +3,10 @@
 from dataclasses import dataclass
 
 import structlog
+from a2a.server.context import ServerCallContext
 from a2a.server.request_handlers import DefaultRequestHandler
 from a2a.server.routes import (
+    DefaultServerCallContextBuilder,
     add_a2a_routes_to_fastapi,
     create_agent_card_routes,
     create_jsonrpc_routes,
@@ -20,10 +22,10 @@ from a2a.types import (
     SecurityScheme,
     StringList,
 )
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from vendorgate.agents.common.executor import ReviewExecutor
+from vendorgate.agents.common.executor import CALLER_STATE_KEY, ReviewExecutor
 from vendorgate.api.problems import problem_response
 from vendorgate.auth import DelegatedTokenVerifier, InvalidTokenError
 
@@ -105,6 +107,7 @@ class DelegatedAuthMiddleware:
         except InvalidTokenError as exc:
             await self._reject(scope, receive, send, str(exc))
             return
+        scope.setdefault("state", {})[CALLER_STATE_KEY] = caller
         with structlog.contextvars.bound_contextvars(user_id=caller.sub):
             await self.app(scope, receive, send)
 
@@ -113,6 +116,15 @@ class DelegatedAuthMiddleware:
             401, detail=detail, instance=scope["path"], headers={"WWW-Authenticate": "Bearer"}
         )
         await response(scope, receive, send)
+
+
+class _CallerContextBuilder(DefaultServerCallContextBuilder):
+    """Hands the caller verified by the middleware to the executor."""
+
+    def build(self, request: Request) -> ServerCallContext:
+        context = super().build(request)
+        context.state[CALLER_STATE_KEY] = request.scope.get("state", {}).get(CALLER_STATE_KEY)
+        return context
 
 
 def build_agent_app(
@@ -127,7 +139,9 @@ def build_agent_app(
     add_a2a_routes_to_fastapi(
         app,
         agent_card_routes=create_agent_card_routes(card, card_url=CARD_PATH),
-        jsonrpc_routes=create_jsonrpc_routes(handler, RPC_PATH),
+        jsonrpc_routes=create_jsonrpc_routes(
+            handler, RPC_PATH, context_builder=_CallerContextBuilder()
+        ),
     )
 
     @app.get("/healthz")

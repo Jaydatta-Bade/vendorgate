@@ -96,8 +96,11 @@ Mira cannot approve her own request (403), and a user who is neither the
 requester nor an approver or admin gets 404.
 
 Current limits: the API listens on localhost only and trusts the local dev
-issuer. The AI Governance agent runs for real; the contract and policy
-reviews are stubs until Phase 5b and 5c.
+issuer. The AI Governance and Contract Risk agents run for real; the policy
+review is a stub until Phase 5c. The Contract agent needs a checkout of
+[ClauseLens](https://github.com/Jaydatta-Bade/clauselens-mcp) next to this
+repo (or `CLAUSELENS_DIR` in `.env`); `make run` builds and starts it in
+Docker.
 
 To run the API and the agent in containers instead, after `make dev-keys`
 and `make migrate`: `docker compose --profile app up -d --build`. `make purge` deletes document text

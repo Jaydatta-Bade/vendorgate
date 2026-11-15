@@ -161,9 +161,9 @@ steps, each reviewed and committed on its own (ADR-0014).
 
 **5b — Contract Risk agent**
 
-- [ ] ClauseLens as a local Compose service built from `../clauselens-mcp`
+- [x] ClauseLens as a local Compose service built from `../clauselens-mcp`
       (read-only; no changes to that repo)
-- [ ] Contract Risk agent → `segment_clauses`, classify, `verify_spans`;
+- [x] Contract Risk agent → `segment_clauses`, classify, `verify_spans`;
       MCP client with tool allowlist and argument validation
 
 **5c — Policy & Security agent**

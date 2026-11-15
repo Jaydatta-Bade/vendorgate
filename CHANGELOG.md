@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Contract Risk agent over A2A (`vendorgate.agents.contract`, port 8101):
+  ClauseLens segments the contract, one LLM call names risky clauses, and
+  every quote is verified verbatim before it becomes a finding.
+- MCP tool client for agents with a tool allowlist, argument size limit and
+  timeout (`vendorgate.agents.common.mcp`).
+- ClauseLens container built from the sibling checkout; `make run` starts it.
+
 - AI Governance agent served over A2A (`vendorgate.agents.governance`,
   port 8103): one structured LLM call, findings built from the framework
   packs, risk class never below a flagged classification criterion.

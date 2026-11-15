@@ -8,6 +8,7 @@ from vendorgate.agents.common import AgentBudget, BudgetExceededError, ReviewFai
 from vendorgate.agents.governance.workflow import GovernanceReview
 from vendorgate.domain import (
     AIRiskLevel,
+    Caller,
     Framework,
     ReviewDocuments,
     ReviewTask,
@@ -46,6 +47,9 @@ def review(*replies: dict[str, Any] | str) -> tuple[GovernanceReview, ScriptedLL
     return GovernanceReview(scripted.llm, packs, "Assess."), scripted
 
 
+CALLER = Caller(sub="mira@halden.example")
+
+
 def budget() -> AgentBudget:
     return AgentBudget(max_llm_calls=2, max_output_tokens=10_000)
 
@@ -59,7 +63,7 @@ async def test_issues_become_findings_with_severity_and_citation_from_the_pack()
     )
     governance, _ = review(reply)
 
-    payload = await governance(TASK, budget())
+    payload = await governance(TASK, budget(), CALLER)
 
     assessment = validate_ai_governance(payload)
     assert assessment.dropped == 0
@@ -80,7 +84,7 @@ async def test_risk_class_is_never_below_a_flagged_classification_criterion() ->
     )
     governance, _ = review(reply)
 
-    payload = await governance(TASK, budget())
+    payload = await governance(TASK, budget(), CALLER)
 
     assert payload["ai_risk_level"] == AIRiskLevel.PROHIBITED
 
@@ -91,7 +95,7 @@ async def test_not_ai_tools_get_no_governance_findings() -> None:
     )
     governance, _ = review(reply)
 
-    payload = await governance(TASK, budget())
+    payload = await governance(TASK, budget(), CALLER)
 
     assert payload["ai_risk_level"] == AIRiskLevel.NOT_AI
     assert all(result["findings"] == [] for result in payload["results"])
@@ -103,13 +107,13 @@ async def test_a_framework_the_model_skipped_fails_the_review() -> None:
     governance, _ = review(reply)
 
     with pytest.raises(ReviewFailedError, match="did not assess"):
-        await governance(TASK, budget())
+        await governance(TASK, budget(), CALLER)
 
 
 async def test_untrusted_text_is_fenced_and_the_packs_are_in_the_system_prompt() -> None:
     governance, scripted = review(draft())
 
-    await governance(TASK, budget())
+    await governance(TASK, budget(), CALLER)
 
     body = scripted.requests[0]
     user = body["messages"][0]["content"]
@@ -123,8 +127,8 @@ async def test_calls_count_against_the_budget() -> None:
     governance, _ = review(draft(), draft())
     tight = AgentBudget(max_llm_calls=1, max_output_tokens=10_000)
 
-    await governance(TASK, tight)
+    await governance(TASK, tight, CALLER)
 
     assert (tight.llm_calls, tight.output_tokens) == (1, 200)
     with pytest.raises(BudgetExceededError, match="call limit of 1"):
-        await governance(TASK, tight)
+        await governance(TASK, tight, CALLER)
