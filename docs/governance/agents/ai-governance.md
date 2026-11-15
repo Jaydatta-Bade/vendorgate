@@ -5,7 +5,7 @@
 | Service | `vendorgate.agents.governance` on port 8103, A2A JSON-RPC |
 | Skill | `ai_governance_review`: `ReviewTask` in, AI governance assessment out |
 | Model | `VENDORGATE_LLM_MODEL` (default `claude-haiku-5-5`), effort `low` |
-| Prompt | `prompts/ai_governance/v1.md` plus the framework packs in `data/frameworks/` |
+| Prompt | `prompts/ai_governance/v2.md` (v1 kept for comparison) plus the framework packs in `data/frameworks/` |
 | Decisions | ADR-0006, ADR-0013, ADR-0014 |
 
 ## Intended use

@@ -109,11 +109,12 @@ class Settings(BaseSettings):
     agent_time_limit_s: float = Field(default=90.0, gt=0)
     agent_max_llm_calls: int = Field(default=4, ge=1)
     agent_max_output_tokens: int = Field(default=16_000, ge=256)
-    ai_governance_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
-    contract_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
+    # v2 since Phase 7: written from the v1 eval failures (docs/EVAL_RESULTS.md).
+    ai_governance_prompt_version: str = Field(default="v2", pattern=r"^v\d+$")
+    contract_prompt_version: str = Field(default="v2", pattern=r"^v\d+$")
     # One review reads at most this many clauses; longer contracts go to a human.
     contract_max_clauses: int = Field(default=400, ge=1)
-    policy_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
+    policy_prompt_version: str = Field(default="v2", pattern=r"^v\d+$")
     policy_collection: str = Field(default="vendorgate-policies", min_length=1)
     policy_max_queries: int = Field(default=6, ge=1, le=10)
     policy_results_per_query: int = Field(default=5, ge=1, le=20)

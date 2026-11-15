@@ -6,7 +6,7 @@
 | Skill | `policy_review`: `ReviewTask` in, `{findings: [...]}` citing policy passages out |
 | Tools | AnchorAG over MCP: `search` only (allowlist), on the `vendorgate-policies` collection |
 | Model | `VENDORGATE_LLM_MODEL` (default `claude-haiku-5-5`), effort `low` |
-| Prompt | `prompts/policy_review/v1.md` |
+| Prompt | `prompts/policy_review/v2.md` (v1 kept for comparison) |
 | Decisions | ADR-0008, ADR-0013, ADR-0014, ADR-0015 |
 
 ## Intended use

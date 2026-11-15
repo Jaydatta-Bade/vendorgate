@@ -28,7 +28,7 @@ repos:
     hooks:
       - id: mypy
         name: mypy (strict)
-        entry: uv run mypy src tests migrations
+        entry: uv run mypy src tests migrations evals
         language: system
         types: [python]
         pass_filenames: false

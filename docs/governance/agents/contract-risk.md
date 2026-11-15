@@ -6,7 +6,7 @@
 | Skill | `contract_review`: `ReviewTask` in, `{findings: [...]}` with verified quotes out |
 | Tools | ClauseLens over MCP: `segment_clauses`, `verify_spans` only (allowlist) |
 | Model | `VENDORGATE_LLM_MODEL` (default `claude-haiku-5-5`), effort `low` |
-| Prompt | `prompts/contract_review/v1.md` |
+| Prompt | `prompts/contract_review/v2.md` (v1 kept for comparison) |
 | Decisions | ADR-0008, ADR-0013, ADR-0014 |
 
 ## Intended use

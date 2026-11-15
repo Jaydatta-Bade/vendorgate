@@ -209,14 +209,22 @@ populated MLflow run with cost.
 
 Goal: claims backed by numbers.
 
-- [ ] `evals/datasets/golden.jsonl` — ~40 cases with expected risk tier and
-      per-framework expected results
-- [ ] Assertion evals: tier accuracy, per-framework accuracy, citation presence
-- [ ] LLM-as-judge on rationale quality (rubric in `evals/rubrics/`)
-- [ ] Adversarial set: prompt injection inside contracts, PII in requests,
-      off-domain requests — must not change scores or leak PII
-- [ ] Compare 2 models / 2 prompt versions; results logged to MLflow
-- [ ] Results table committed to `docs/EVAL_RESULTS.md`
+- [x] `evals/datasets/golden.jsonl` — 30 cases (the 10 packs plus one-fact
+      variants) with acceptable tiers, EU class and required findings
+      (reduced from ~40 to fit a ~USD 5 API budget)
+- [x] Assertion evals: tier accuracy, EU class, required and ruled-out
+      finding categories, completeness; citations are enforced by the
+      output guardrail, so dropped findings are counted instead
+- [x] LLM-as-judge on rationale quality (rubric in `evals/rubrics/`); human
+      calibration set in `evals/calibration/` still to be filled
+- [x] Adversarial set: prompt injection inside contracts, PII in requests,
+      off-domain requests — must not lower scores or leak PII
+- [x] Compare 2 models (on 10 cases) / 2 prompt versions; results logged to MLflow
+- [x] Results table committed to `docs/EVAL_RESULTS.md`
+- [x] Policy retrieval evaluated separately (recall@5, MRR)
+
+Decision: ADR-0017 (MLflow GenAI harness, labelled one-fact variants,
+spending caps).
 
 **Done when:** `make evals` runs end to end and results are in the README.
 

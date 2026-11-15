@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down migrate purge dev-keys dev-token ingest-policies run test check audit evals
+.PHONY: help setup up down migrate purge dev-keys dev-token ingest-policies run test check audit evals evals-compare
 
 help:  ## List targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-8s %s\n", $$1, $$2}'
@@ -47,7 +47,7 @@ test:  ## Run tests with coverage
 check:  ## Lint, format check, type check and test (what CI runs)
 	uv run ruff check .
 	uv run ruff format --check .
-	uv run mypy src tests migrations
+	uv run mypy src tests migrations evals
 	uv run pytest --cov --cov-report=term
 
 # en-core-web-sm is a spaCy model wheel pinned by URL (not on PyPI); pip-audit
@@ -56,6 +56,18 @@ audit:  ## Check locked dependencies for known vulnerabilities
 	uv export --locked --no-dev --no-emit-project --no-emit-package en-core-web-sm --format requirements.txt -o .audit-requirements.txt
 	uv run pip-audit --strict --disable-pip -r .audit-requirements.txt; status=$$?; rm -f .audit-requirements.txt; exit $$status
 
-evals:  ## Run golden-set and adversarial evals
-	@echo "make evals: evals arrive in Phase 7 (see docs/PLAN.md)." >&2
-	@exit 1
+# Evals call the real model and cost API credits; each suite prints its
+# estimate first and stops at EVAL_RUN_CAP_USD / EVAL_TOTAL_CAP_USD
+# (evals/README.md). Needs `make up`, ClauseLens and AnchorAG (as `make run`).
+EVAL_JUDGE_MODEL ?= claude-sonnet-5-5
+EVAL_COMPARE_MODEL ?= claude-sonnet-5-5
+
+evals:  ## Run retrieval, golden (2 repeats, judged) and adversarial evals; costs API credits
+	uv run python -m evals.run --suite retrieval
+	uv run python -m evals.run --suite golden --repeats 2 --judge --judge-model $(EVAL_JUDGE_MODEL)
+	uv run python -m evals.run --suite adversarial
+	uv run python -m evals.report
+
+evals-compare:  ## Run the 10 compare cases on EVAL_COMPARE_MODEL (more expensive)
+	uv run python -m evals.run --suite compare --model $(EVAL_COMPARE_MODEL) --allow-expensive
+	uv run python -m evals.report

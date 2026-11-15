@@ -1,0 +1,20 @@
+{"query": "Who must approve a SaaS subscription costing EUR 30,000 a year?", "expected": ["Halden Group Procurement Policy for Software and SaaS \u00a7 3. Spend approval"]}
+{"query": "Annual cost above EUR 100,000 needs CFO approval and a competitive comparison", "expected": ["Halden Group Procurement Policy for Software and SaaS \u00a7 3. Spend approval"]}
+{"query": "Contract renews automatically for 36 months", "expected": ["Halden Group Procurement Policy for Software and SaaS \u00a7 4. Contract terms"]}
+{"query": "Vendor liability cap lower than twelve months of fees", "expected": ["Halden Group Procurement Policy for Software and SaaS \u00a7 4. Contract terms"]}
+{"query": "Which governing law is acceptable for vendor contracts?", "expected": ["Halden Group Procurement Policy for Software and SaaS \u00a7 4. Contract terms"]}
+{"query": "Vendor processes confidential data but has no SOC 2 report or ISO 27001 certificate", "expected": ["Halden Group Information Security Requirements for Vendors \u00a7 1. Certification"]}
+{"query": "Encryption at rest is only available on the enterprise plan", "expected": ["Halden Group Information Security Requirements for Vendors \u00a7 2. Encryption"]}
+{"query": "Does the product need single sign-on for 35 users?", "expected": ["Halden Group Information Security Requirements for Vendors \u00a7 3. Access control"]}
+{"query": "How quickly must a vendor report a security breach?", "expected": ["Halden Group Information Security Requirements for Vendors \u00a7 4. Incidents"]}
+{"query": "Vendor can add sub-processors without notice", "expected": ["Halden Group Information Security Requirements for Vendors \u00a7 5. Sub-processors"]}
+{"query": "Personal data will be hosted in the United States", "expected": ["Halden Group Data Protection Policy for Vendors \u00a7 2. Location"]}
+{"query": "Data processing agreement for a vendor handling customer personal data", "expected": ["Halden Group Data Protection Policy for Vendors \u00a7 1. Personal data"]}
+{"query": "Biometric data from webcam video of employees", "expected": ["Halden Group Data Protection Policy for Vendors \u00a7 1. Personal data", "Halden Group AI Acceptable Use Policy \u00a7 2. Prohibited uses"]}
+{"query": "Vendor keeps uploaded documents indefinitely", "expected": ["Halden Group Data Protection Policy for Vendors \u00a7 3. Retention and deletion"]}
+{"query": "Vendor may use our session recordings to train models for all customers", "expected": ["Halden Group Data Protection Policy for Vendors \u00a7 4. Secondary use"]}
+{"query": "AI tool that infers employee emotions in meetings", "expected": ["Halden Group AI Acceptable Use Policy \u00a7 2. Prohibited uses"]}
+{"query": "AI ranks job applicants and archives low scorers automatically", "expected": ["Halden Group AI Acceptable Use Policy \u00a7 2. Prohibited uses", "Halden Group AI Acceptable Use Policy \u00a7 3. High-risk uses"]}
+{"query": "Chatbot must tell customers they are talking to an AI", "expected": ["Halden Group AI Acceptable Use Policy \u00a7 4. Transparency"]}
+{"query": "Vendor publishes a model card and evaluation results", "expected": ["Halden Group AI Acceptable Use Policy \u00a7 5. Vendor expectations"]}
+{"query": "Free trial of a tool that will process company data", "expected": ["Halden Group Procurement Policy for Software and SaaS \u00a7 1. Scope", "Halden Group Procurement Policy for Software and SaaS \u00a7 2. Intake"]}

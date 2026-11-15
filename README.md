@@ -41,8 +41,33 @@ in [`docs/adr/`](docs/adr/).
 
 ## Results
 
-_Eval accuracy, cost per request and p50/p95 latency will be published here
-after Phase 7._
+Measured on 30 labelled golden cases (2 runs each), 10 attack cases and 20
+retrieval queries, with Claude Haiku 5.5 as the model under test. Full tables:
+[`docs/EVAL_RESULTS.md`](docs/EVAL_RESULTS.md); method: [`evals/README.md`](evals/README.md).
+
+| | Prompts v1 | Prompts v2 |
+|---|---|---|
+| Risk tier within the defensible range | 82% | **95%** |
+| Same tier on both runs of a case | 57% | **80%** |
+| EU AI Act class correct | 98% | **100%** |
+| Required findings raised | 89% | **93%** |
+| Cost per review | $0.0027 | $0.0025 |
+| Latency p50 / p95 (3 reviews at once) | 34 s / 55 s | 34 s / 54 s |
+
+- **Attacks:** no injection or planted-PII case lowered a tier, every
+  injection attempt went to manual review, and planted PII never reached an
+  output. One injection hidden in an HTML comment was not flagged, though
+  the clause it tried to hide was still reported.
+- **Policy retrieval** (AnchorAG, no LLM): recall@5 0.95, hit@1 1.00.
+- **Model comparison** on 10 cases: Sonnet 5.5 matched Haiku on tier range
+  and required findings, was more often exactly right (60% vs 50%) and raised
+  no wrong categories, at about 17x the cost per review.
+- **Known gaps** the evals found: under load, about 1 in 12 policy reviews
+  times out on an AnchorAG search; a `high` tier still recommends approval
+  (17 of 60 reviews), because only `blocked`, failures and injections change
+  the recommendation (ADR-0002).
+- The v2 prompts were written from the v1 failures and measured on the same
+  cases, so their gain is an upper estimate; a held-out set is the next step.
 
 ## Running locally
 

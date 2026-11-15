@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Evals (ADR-0017, `evals/`, `make evals`): 30 golden cases, 10 attack
+  cases and 20 retrieval queries; deterministic scorers and an LLM judge run
+  through MLflow's GenAI evaluation harness; per-run and total spending
+  caps; results in `docs/EVAL_RESULTS.md`.
+- v2 prompts for the Contract, Policy and AI Governance agents, written
+  from the v1 eval failures, now the default (tier within the acceptable
+  range 82% → 95% on the golden set).
+
 - Observability (ADR-0016, `docs/OBSERVABILITY.md`): one OpenTelemetry trace
   per review across the orchestrator, agents, LLM and MCP calls, with
   `user.id` on spans and `trace_id`/`span_id` in every log line; per-step LLM
