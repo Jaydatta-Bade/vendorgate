@@ -88,6 +88,10 @@ services:
       VENDORGATE_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       VENDORGATE_AI_GOVERNANCE_AGENT_URL: http://ai-governance:8103
       VENDORGATE_CONTRACT_AGENT_URL: http://contract:8101
+      # AnchorAG accepts localhost connections only, so the Policy agent runs
+      # on the host (`make run`); in containers the review is recorded as
+      # failed and goes to manual review (ADR-0015).
+      VENDORGATE_POLICY_REVIEW_MODE: disabled
       VENDORGATE_JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       VENDORGATE_SERVICE_SIGNING_KEY_PATH: /keys/service_private.pem
     volumes:

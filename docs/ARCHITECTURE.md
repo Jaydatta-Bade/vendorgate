@@ -37,7 +37,7 @@ and hands a human a scored, cited summary to approve or reject.
 | `intake` | code | Scan for prompt injection, initialise state (caller identity in Phase 4) |
 | `parse_request` | 1 LLM call | Structured extraction: summary, affected groups, automated decisions, open questions |
 | Contract Risk | agent (A2A, :8101) | Clauses from ClauseLens, one LLM call to name risky ones, quotes verified verbatim |
-| Policy & Security | agent (A2A, 5c) | Agentic RAG over internal policies; cited gaps |
+| Policy & Security | agent (A2A, :8102) | Planned searches over AnchorAG, one follow-up round, quotes checked against the cited passage |
 | AI Governance | agent (A2A, :8103) | Intended use against EU AI Act, NIST AI RMF and ISO/IEC 42001 packs (ADR-0006); one LLM call, findings built from the packs |
 | `aggregate` | code | Merge intake and review findings; dedupe; stable order |
 | `score` | code | Deterministic rules → `RiskScore` with tier and recommendation (ADR-0002) |
@@ -170,8 +170,9 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
   deletes a finished request's checkpoints after `contract_retention_days`;
   the request, decision and audit rows hold no document text.
 - **Policies** are company documents in `data/policies/`, ingested once into
-  AnchorAG's `vendorgate-policies` collection and retrieved through its MCP
-  `search` tool.
+  AnchorAG's `vendorgate-policies` collection (`make ingest-policies`) and
+  retrieved through its MCP `search` tool. Findings cite the policy and
+  section, not AnchorAG's chunk ids, which change on re-ingestion (ADR-0015).
 - **Framework packs** live in `data/frameworks/` and are versioned with the
   code.
 
@@ -195,11 +196,13 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
   validated by the orchestrator's output guardrail. A failed task carries
   its reason. See ADR-0014.
 - **MCP** — ClauseLens (`segment_clauses`, `verify_spans`) and AnchorAG
-  (`search`, Phase 5c) consumed as tool servers over streamable HTTP. Each
+  (`search`) consumed as tool servers over streamable HTTP. Each
   agent has a per-server tool allowlist and argument size limit; the user
   it acts for is sent as `X-VendorGate-User` for the server's logs.
   ClauseLens runs as a local container built from `../clauselens-mcp` and is
-  reachable only from the Contract agent in Compose.
+  reachable only from the Contract agent in Compose. AnchorAG runs on the
+  host from `../anchorag` (port 8120) and accepts localhost connections
+  only, so the Policy agent runs on the host too.
 
 ## Identity
 

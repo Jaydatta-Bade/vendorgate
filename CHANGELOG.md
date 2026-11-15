@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Policy & Security agent over A2A (`vendorgate.agents.policy`, port 8102):
+  planned searches over AnchorAG's MCP `search`, a relevance floor, one
+  follow-up round for uncovered topics, and quotes checked against the cited
+  policy passage (ADR-0015). `policy_review_mode` now defaults to `a2a`.
+- `make ingest-policies` loads `data/policies/` into AnchorAG; `make run`
+  starts AnchorAG's MCP server from the sibling checkout if it is not up.
+
 - Contract Risk agent over A2A (`vendorgate.agents.contract`, port 8101):
   ClauseLens segments the contract, one LLM call names risky clauses, and
   every quote is verified verbatim before it becomes a finding.

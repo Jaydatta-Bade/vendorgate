@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down migrate purge dev-keys dev-token run test check audit evals
+.PHONY: help setup up down migrate purge dev-keys dev-token ingest-policies run test check audit evals
 
 help:  ## List targets
 	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-8s %s\n", $$1, $$2}'
@@ -28,8 +28,16 @@ dev-keys:  ## Create local signing keys in .dev/ (once)
 dev-token:  ## Print a dev token: make dev-token SUB=<user> ROLES="requester approver"
 	@uv run vendorgate dev-token --sub "$(SUB)" $(foreach r,$(ROLES),--role $(r))
 
+ANCHORAG_DIR ?= ../anchorag
+
+# Re-run after editing data/policies; AnchorAG replaces a file's earlier copy.
+ingest-policies:  ## Load data/policies into AnchorAG's vendorgate-policies collection
+	cd $(ANCHORAG_DIR) && env -u VIRTUAL_ENV uv run python -m anchorag.ingestion.markdown \
+		--collection vendorgate-policies $(abspath $(wildcard data/policies/*.md))
+
 # Binds to localhost only. Needs `make dev-keys` once. Reviews whose agent is
-# not built yet run on stubs (see *_REVIEW_MODE in .env.example).
+# not built yet run on stubs (see *_REVIEW_MODE in .env.example). Starts
+# ClauseLens (Compose) and AnchorAG (host) unless they are already running.
 run:  ## Run the orchestrator (:8000) and the agents (:8101-8103); needs `make up` and `make migrate`
 	./scripts/run-services.sh
 

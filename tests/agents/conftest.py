@@ -55,3 +55,10 @@ CONTRACT_URL = "http://contract.test"
 
 def contract_client(http: httpx.AsyncClient) -> A2ASpecialistClient:
     return A2ASpecialistClient({ReviewKind.CONTRACT: CONTRACT_URL}, http, timeout_s=5, backoff_s=0)
+
+
+POLICY_URL = "http://policy.test"
+
+
+def policy_client(http: httpx.AsyncClient) -> A2ASpecialistClient:
+    return A2ASpecialistClient({ReviewKind.POLICY: POLICY_URL}, http, timeout_s=5, backoff_s=0)

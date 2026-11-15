@@ -96,16 +96,19 @@ Mira cannot approve her own request (403), and a user who is neither the
 requester nor an approver or admin gets 404.
 
 Current limits: the API listens on localhost only and trusts the local dev
-issuer. The AI Governance and Contract Risk agents run for real; the policy
-review is a stub until Phase 5c. The Contract agent needs a checkout of
-[ClauseLens](https://github.com/Jaydatta-Bade/clauselens-mcp) next to this
+issuer. All three agents run for real. The Contract agent needs a checkout
+of [ClauseLens](https://github.com/Jaydatta-Bade/clauselens-mcp) next to this
 repo (or `CLAUSELENS_DIR` in `.env`); `make run` builds and starts it in
-Docker.
+Docker. The Policy agent needs a checkout of AnchorAG next to this repo (or
+`ANCHORAG_DIR`) with its Postgres running and the policies loaded once with
+`make ingest-policies`; `make run` starts AnchorAG's MCP server on :8120 if
+it is not already up (its models take about 20 seconds to load).
 
-To run the API and the agent in containers instead, after `make dev-keys`
-and `make migrate`: `docker compose --profile app up -d --build`. `make purge` deletes document text
-past `VENDORGATE_CONTRACT_RETENTION_DAYS`. See
-[`docs/PLAN.md`](docs/PLAN.md).
+To run the API and the agents in containers instead, after `make dev-keys`
+and `make migrate`: `docker compose --profile app up -d --build`. The policy
+review is disabled there (it goes to manual review) until AnchorAG ships an
+image. `make purge` deletes document text past
+`VENDORGATE_CONTRACT_RETENTION_DAYS`. See [`docs/PLAN.md`](docs/PLAN.md).
 
 ## License
 

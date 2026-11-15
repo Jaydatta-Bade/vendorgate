@@ -65,6 +65,7 @@ make setup      # uv sync + pre-commit install
 make up         # docker compose: postgres, mlflow, otel collector, jaeger
 make down       # stop infra (volumes kept)
 make migrate    # alembic upgrade head + LangGraph checkpoint tables
+make ingest-policies  # load data/policies into AnchorAG (sibling checkout)
 make purge      # delete document text past the retention period
 make dev-keys   # local signing keys in .dev/ (once)
 make dev-token  # print a dev token: SUB=<user> ROLES="requester approver"
@@ -85,6 +86,8 @@ make evals      # golden-set + adversarial evals, logs to MLflow
 | Contract Risk agent (A2A) | 8101 |
 | Policy & Security agent (A2A) | 8102 |
 | AI Governance agent (A2A) | 8103 |
+| ClauseLens MCP (Compose) | 8110 |
+| AnchorAG MCP (host, ../anchorag) | 8120 |
 | MLflow | 5000 |
 | Jaeger UI | 16686 |
 | OTel collector (OTLP gRPC / HTTP) | 4317 / 4318 |

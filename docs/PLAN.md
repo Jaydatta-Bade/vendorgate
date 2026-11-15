@@ -168,11 +168,11 @@ steps, each reviewed and committed on its own (ADR-0014).
 
 **5c — Policy & Security agent**
 
-- [ ] AnchorAG changes (markdown ingestion, `collection`, MCP server) —
+- [x] AnchorAG changes (markdown ingestion, `collection`, MCP server) —
       separate plan, approved before touching `../anchorag` (ADR-0008)
-- [ ] Policy & Security agent → agentic RAG over `data/policies/` via
+- [x] Policy & Security agent → agentic RAG over `data/policies/` via
       AnchorAG MCP `search` on the `vendorgate-policies` collection
-      (query rewrite → retrieve → self-check → cite)
+      (query rewrite → retrieve → self-check → cite); ADR-0015
 
 **Done when:** `make run` serves all four services and a real request
 completes with three live reviews in parallel.

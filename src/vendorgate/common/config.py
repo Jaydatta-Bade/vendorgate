@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     # Specialist agents (ADR-0014). Each review runs as `stub` (canned,
     # until its agent exists), `a2a`, or `disabled` (recorded as failed).
     contract_review_mode: AgentMode = "a2a"
-    policy_review_mode: AgentMode = "stub"
+    policy_review_mode: AgentMode = "a2a"
     ai_governance_review_mode: AgentMode = "a2a"
     contract_agent_url: HttpUrl = HttpUrl("http://127.0.0.1:8101")
     policy_agent_url: HttpUrl = HttpUrl("http://127.0.0.1:8102")
@@ -94,9 +94,17 @@ class Settings(BaseSettings):
     contract_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
     # One review reads at most this many clauses; longer contracts go to a human.
     contract_max_clauses: int = Field(default=400, ge=1)
+    policy_prompt_version: str = Field(default="v1", pattern=r"^v\d+$")
+    policy_collection: str = Field(default="vendorgate-policies", min_length=1)
+    policy_max_queries: int = Field(default=6, ge=1, le=10)
+    policy_results_per_query: int = Field(default=5, ge=1, le=20)
+    # Reranker score below which a passage is not used. Unrelated passages
+    # score well under 0.05 on the sample policies; tuned with the evals.
+    policy_min_relevance: float = 0.05
 
     # MCP tool servers used by the agents.
     clauselens_url: HttpUrl = HttpUrl("http://127.0.0.1:8110/mcp")
+    anchorag_url: HttpUrl = HttpUrl("http://127.0.0.1:8120/mcp")
     mcp_timeout_s: float = Field(default=30.0, gt=0)
     # Contracts go to ClauseLens whole, so this sits above the document limit.
     mcp_max_argument_chars: int = Field(default=1_000_000, ge=1_000)
