@@ -29,7 +29,9 @@ and hands a human a scored, cited summary to approve or reject.
 
 | Component | Agent or code | Responsibility |
 |---|---|---|
+| Web UI (`web/`) | code | React + TypeScript, built by Vite, served by the API at `/`: submit, live progress, cited findings, decide (ADR-0020) |
 | API (`vendorgate.api`) | code | `/v1` routes, problem+json errors, body limit, SSE progress |
+| ingest (`vendorgate.ingest`) | code | PDF and UTF-8 text extraction; documents fetched from https URLs under SSRF rules (ADR-0019) |
 | `ReviewWorker` | code | Run threads in the background, record progress, recover after restarts (ADR-0012) |
 | runner | code | Redact PII before the graph starts; validate decisions and graph version before resuming |
 | auth (`vendorgate.auth`) | code | Verify caller JWTs, access rules, per-caller rate limits, delegated agent tokens (ADR-0013) |
@@ -139,8 +141,8 @@ stateDiagram-v2
 | Rules outcome | Recommendation |
 |---|---|
 | `blocked` (critical finding or EU AI Act prohibited use) | reject |
-| a step failed, suspected injection, or cost in another currency | manual review |
-| `low` / `medium` / `high` otherwise | approve, with the tier and reasons |
+| `high`, a step failed, suspected injection, or cost in another currency | manual review (ADR-0018) |
+| `low` / `medium` otherwise | approve, with the tier and reasons |
 
 Every path ends at a human. Nothing is auto-approved.
 
@@ -150,7 +152,7 @@ See ADR-0008.
 
 ```
 Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ ClauseLens (local container)
-             ──A2A──▶ Policy & Security ──MCP──▶ AnchorAG (collection: vendorgate-policies)
+             ──A2A──▶ Policy & Security ──MCP──▶ AnchorAG (local container; collection: vendorgate-policies)
              ──A2A──▶ AI Governance (framework packs are local data)
 ```
 
@@ -162,9 +164,11 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
 
 ## Data sources
 
-- **Contracts** arrive with each request as text or as an uploaded PDF or
-  text file (upload by URL is Phase 8). PDF text is extracted off the event
-  loop with page and size limits. After redaction the text is stored only in
+- **Contracts** arrive with each request as text, as an uploaded PDF or
+  text file, or as an https URL fetched under the SSRF rules of ADR-0019
+  (public addresses only, checked on every redirect, connection pinned to
+  the checked address). PDF text is extracted off the event loop with page
+  and size limits. After redaction the text is stored only in
   the review's checkpoints and passed to the Contract Risk agent. ClauseLens
   segments and verifies spans in memory and retains nothing. `make purge`
   deletes a finished request's checkpoints after `contract_retention_days`;
@@ -199,10 +203,10 @@ Orchestrator ──A2A──▶ Contract Risk ──────MCP──▶ Cla
   (`search`) consumed as tool servers over streamable HTTP. Each
   agent has a per-server tool allowlist and argument size limit; the user
   it acts for is sent as `X-VendorGate-User` for the server's logs.
-  ClauseLens runs as a local container built from `../clauselens-mcp` and is
-  reachable only from the Contract agent in Compose. AnchorAG runs on the
-  host from `../anchorag` (port 8120) and accepts localhost connections
-  only, so the Policy agent runs on the host too.
+  Both run as local containers built from their sibling checkouts
+  (`../clauselens-mcp`, `../anchorag`) and publish their ports on 127.0.0.1
+  only. AnchorAG's image carries small CPU models and keeps its index in an
+  `anchorag` database on VendorGate's Postgres (ADR-0021).
 
 ## Identity
 
@@ -237,7 +241,12 @@ Controls are enforced in code, not prompts. See ADR-0007 for the full table.
   injection attempts, and unable to set the tier because scoring is rules-only.
 - Every agent output is schema-validated; findings without a verified citation
   are dropped and counted.
-- Each agent has a tool allowlist, timeouts and a per-request budget.
+- Each agent has a tool allowlist, timeouts and a per-request budget. The
+  Policy agent also caps searches in flight across reviews, so AnchorAG is
+  not overloaded into timeouts (ADR-0015).
+- Document URLs are fetched only from public addresses (ADR-0019); the web
+  UI runs under a `'self'`-only Content-Security-Policy and renders vendor
+  text as text (ADR-0020).
 
 ## Observability
 

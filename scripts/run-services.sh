@@ -15,29 +15,9 @@ serve() {
   pids+=($!)
 }
 
-# ClauseLens runs in a container built from the sibling checkout (ADR-0008).
-docker compose --profile clauselens up -d --build --wait clauselens
-
-# AnchorAG's MCP server runs on the host from its own checkout, using that
-# repo's settings for its database. Reused if it is already up. It loads two
-# models before /health answers, so allow it a while.
-anchorag_health="http://127.0.0.1:8120/health"
-if ! curl -fsS "$anchorag_health" >/dev/null 2>&1; then
-  (
-    cd "${ANCHORAG_DIR:-../anchorag}"
-    MCP_ALLOWED_COLLECTIONS="${VENDORGATE_POLICY_COLLECTION:-vendorgate-policies}" \
-      exec env -u VIRTUAL_ENV uv run python -m anchorag.mcp_server
-  ) &
-  pids+=($!)
-  for _ in $(seq 1 120); do
-    curl -fsS "$anchorag_health" >/dev/null 2>&1 && break
-    sleep 1
-  done
-  curl -fsS "$anchorag_health" >/dev/null || {
-    echo "AnchorAG MCP server did not become healthy at $anchorag_health" >&2
-    exit 1
-  }
-fi
+# ClauseLens and AnchorAG run in containers built from their sibling checkouts
+# (ADR-0008, ADR-0021); --wait returns once both answer their health checks.
+docker compose --profile clauselens --profile anchorag up -d --build --wait clauselens anchorag
 
 serve vendorgate.agents.contract.app:create_app 8101
 serve vendorgate.agents.policy.app:create_app 8102

@@ -12,12 +12,14 @@ from vendorgate.api.limits import BodySizeLimitMiddleware
 from vendorgate.api.problems import install_problem_handlers
 from vendorgate.api.routes import health, requests
 from vendorgate.api.services import Services
+from vendorgate.api.web import mount_web
 from vendorgate.auth import RateLimiter, ServiceTokenIssuer, TokenVerifier
 from vendorgate.common.config import AgentMode, Settings, get_settings
 from vendorgate.common.logging import configure_logging, get_logger
 from vendorgate.common.telemetry import configure_telemetry, instrument_app
 from vendorgate.domain import ReviewKind
 from vendorgate.guardrails import PiiRedactor, PresidioRedactor
+from vendorgate.ingest import DocumentFetcher
 from vendorgate.orchestrator.a2a_client import A2ASpecialistClient
 from vendorgate.orchestrator.checkpoint import postgres_checkpointer
 from vendorgate.orchestrator.context import ReviewContext
@@ -45,6 +47,7 @@ def create_app(
     specialists: SpecialistClient | None = None,
     redactor: PiiRedactor | None = None,
     run_log: ReviewRunLog | None = None,
+    fetcher: DocumentFetcher | None = None,
 ) -> FastAPI:
     """Build the orchestrator API.
 
@@ -114,6 +117,12 @@ def create_app(
                 verifier=verifier,
                 submission_limit=RateLimiter(settings.submissions_per_minute, _MINUTE),
                 decision_limit=RateLimiter(settings.decisions_per_minute, _MINUTE),
+                fetcher=fetcher
+                or DocumentFetcher(
+                    timeout_s=settings.url_fetch_timeout_s,
+                    max_bytes=settings.max_body_bytes,
+                    max_redirects=settings.url_fetch_max_redirects,
+                ),
             )
             await worker.recover()
             yield
@@ -136,6 +145,7 @@ def create_app(
     install_problem_handlers(app)
     app.include_router(health.router)
     app.include_router(requests.router)
+    mount_web(app, settings.web_dir)
     instrument_app(app, settings)
     return app
 

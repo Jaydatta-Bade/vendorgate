@@ -232,23 +232,30 @@ spending caps).
 
 ## Phase 8 — Docs and polish
 
-- [ ] Small web UI: submit a request, live SSE progress, cited findings,
-      approve/reject
-- [ ] Contract upload by URL, with SSRF protection: HTTPS only, private and
+- [x] Small web UI: submit a request, live SSE progress, cited findings,
+      approve/reject (React + TypeScript + Vite, ADR-0020)
+- [x] Contract upload by URL, with SSRF protection: HTTPS only, private and
       link-local addresses refused (checked after DNS resolution and on every
-      redirect), size cap and timeout
-- [ ] README: problem, 30-second demo, architecture diagram, "what is an
+      redirect), size cap and timeout (ADR-0019)
+- [x] README: problem, 30-second demo, architecture diagram, "what is an
       agent vs deterministic" table, eval + cost numbers, how to run,
       known limitations
-- [ ] ADRs up to date
-- [ ] `docs/governance/` — per-agent and system-level documents: intended use,
+- [x] ADRs up to date (index in `docs/adr/README.md`; ADR-0018 to 0021)
+- [x] `docs/governance/` — per-agent and system-level documents: intended use,
       classification under each framework, model card, guardrails, transparency notes
-- [ ] `docs/RUNBOOK.md` — Postgres backup/restore, key rotation, stuck
+- [x] `docs/RUNBOOK.md` — Postgres backup/restore, key rotation, stuck
       approvals, replaying a failed review
-- [ ] Prebuilt AnchorAG image (or lightweight embedding mode) so the demo
-      fits the 10-minute target; measured
-- [ ] Demo recording (GIF or short video)
-- [ ] Coverage ≥ 85% on core packages
+- [x] Prebuilt AnchorAG image (or lightweight embedding mode) so the demo
+      fits the 10-minute target; measured. AnchorAG's models became settings
+      and it gained a CPU Dockerfile (approved change in `../anchorag`);
+      VendorGate builds it in Compose with small models (ADR-0021): about
+      220MB of models instead of 4.5GB, a 2 min 45 s cold image build,
+      `make demo` in 18 s once built, and the Policy agent back in the
+      `app` profile.
+- [x] Demo recording (`docs/demo.gif`)
+- [x] Coverage ≥ 85% on core packages (gate raised to 85%)
+- [x] Eval follow-ups: a `high` tier recommends manual review (ADR-0018);
+      AnchorAG searches bounded so they no longer time out under load
 
 **Done when:** a stranger can clone, `make up && make run`, and see a full
 review in under 10 minutes.

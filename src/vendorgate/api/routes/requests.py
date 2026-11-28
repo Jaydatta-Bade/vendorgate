@@ -25,7 +25,7 @@ from vendorgate.api.schemas import (
 from vendorgate.api.services import Services
 from vendorgate.auth import AccessDeniedError, check_can_decide, check_can_submit
 from vendorgate.domain import Caller, ReviewDocuments, VendorRequest, VendorRequestDraft
-from vendorgate.ingest import DocumentError, pdf_to_text
+from vendorgate.ingest import DocumentError, document_text
 from vendorgate.orchestrator.runner import (
     DecisionNotExpectedError,
     IncompatibleGraphVersionError,
@@ -41,7 +41,7 @@ RecordDep = Annotated[RequestRecord, Depends(readable_request)]
 IdempotencyKey = Annotated[str | None, Header(alias="Idempotency-Key", max_length=200)]
 
 _FINISHED = frozenset({RequestStatus.DECIDED, RequestStatus.FAILED})
-_PDF_MAGIC = b"%PDF-"
+_URL_FIELD = Form(description="https URL of a PDF or plain-text document, instead of a file.")
 
 
 @router.post("", status_code=202, response_model=AcceptedOut)
@@ -63,20 +63,27 @@ async def submit(
 @router.post("/upload", status_code=202, response_model=AcceptedOut)
 async def submit_upload(
     request: Annotated[str, Form(description="The request as JSON (VendorRequestDraft).")],
-    contract: Annotated[UploadFile, File(description="Contract as PDF or UTF-8 text.")],
-    security_summary: Annotated[UploadFile, File(description="PDF or UTF-8 text.")],
     response: Response,
     caller: CallerDep,
     services: ServicesDep,
+    contract: Annotated[UploadFile | None, File(description="PDF or UTF-8 text.")] = None,
+    contract_url: Annotated[str | None, _URL_FIELD] = None,
+    security_summary: Annotated[UploadFile | None, File(description="PDF or UTF-8 text.")] = None,
+    security_summary_url: Annotated[str | None, _URL_FIELD] = None,
     idempotency_key: IdempotencyKey = None,
 ) -> AcceptedOut:
-    """Admit a request whose documents are uploaded as files."""
+    """Admit a request whose documents are uploaded as files or given as https URLs.
+
+    Each document comes as exactly one of a file or a URL. URLs are fetched
+    under the SSRF rules of ADR-0019 before the request is admitted.
+    """
     _check_submit(services, caller)
-    max_pages = services.settings.max_pdf_pages
     try:
         documents = ReviewDocuments(
-            contract_text=await _document_text(contract, max_pages),
-            security_summary=await _document_text(security_summary, max_pages),
+            contract_text=await _document(services, "contract", contract, contract_url),
+            security_summary=await _document(
+                services, "security_summary", security_summary, security_summary_url
+            ),
         )
     except DocumentError as exc:
         raise ProblemError(422, str(exc), title="Unusable document") from exc
@@ -224,12 +231,18 @@ def _links(request_id: UUID) -> Links:
     return Links(self=base, events=f"{base}/events")
 
 
-async def _document_text(upload: UploadFile, max_pages: int) -> str:
-    """Text of an uploaded PDF or UTF-8 file, chosen by content, not by declared type."""
-    data = await upload.read()
-    if data.startswith(_PDF_MAGIC):
-        return await pdf_to_text(data, max_pages=max_pages)
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise DocumentError(f"{upload.filename or 'file'} is neither a PDF nor UTF-8 text") from exc
+async def _document(
+    services: Services, field: str, upload: UploadFile | None, url: str | None
+) -> str:
+    """Text of one document, from its uploaded file or its URL."""
+    if upload is not None and url is None:
+        data, name = await upload.read(), upload.filename or field
+    elif url is not None and upload is None:
+        data, name = await services.fetcher.fetch(url), field
+    else:
+        raise ProblemError(
+            422,
+            f"Send {field} as a file or as {field}_url, not both or neither.",
+            title="Bad document",
+        )
+    return await document_text(data, max_pages=services.settings.max_pdf_pages, name=name)

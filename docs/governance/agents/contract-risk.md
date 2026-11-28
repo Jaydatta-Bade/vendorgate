@@ -54,4 +54,5 @@ use. NIST AI RMF risks: missed clauses (Measure) and over-reliance (Manage).
 - Categories outside the closed list (for example unilateral changes to
   terms) are not reported; adding one is a contract change (ADR-0009).
 - Segmentation is heuristic; a clause split badly may be quoted only in part.
-- Quality is measured by the evals in Phase 7.
+- Measured in `docs/EVAL_RESULTS.md`; the contract categories most often
+  missed are listed there per run.

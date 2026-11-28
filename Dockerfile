@@ -3,6 +3,15 @@
 
 FROM ghcr.io/astral-sh/uv:0.12.5 AS uv
 
+# The web UI is built here; only its static files reach the runtime image.
+FROM node:24.22.3-trixie-slim AS web
+WORKDIR /app/web
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY web ./
+COPY data/vendors /app/data/vendors
+RUN npm run build
+
 FROM python:3.14.7-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
@@ -31,6 +40,7 @@ WORKDIR /app
 COPY --from=build /app/.venv ./.venv
 COPY --from=build /app/src ./src
 COPY data ./data
+COPY --from=web /app/web/dist ./web/dist
 COPY alembic.ini ./
 COPY migrations ./migrations
 ENV PATH=/app/.venv/bin:$PATH \

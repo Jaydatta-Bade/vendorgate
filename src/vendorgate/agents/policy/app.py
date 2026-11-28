@@ -31,11 +31,12 @@ def create_app(
         MCPToolClient(
             str(settings.anchorag_url),
             allowed_tools=ALLOWED_TOOLS,
-            timeout_s=settings.mcp_timeout_s,
+            timeout_s=settings.policy_search_timeout_s,
             max_argument_chars=settings.mcp_max_argument_chars,
             transport=mcp_transport,
         ),
         collection=settings.policy_collection,
+        max_concurrent=settings.policy_search_concurrency,
     )
     review = PolicyReview(
         llm,

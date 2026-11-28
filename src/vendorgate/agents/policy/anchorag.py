@@ -4,6 +4,7 @@ Only `search` is allowed, and only on the one collection set in settings;
 the server enforces its own allowlist as well.
 """
 
+import asyncio
 from typing import Protocol
 
 from pydantic import BaseModel, ValidationError
@@ -45,11 +46,19 @@ class PolicySearch(Protocol):
 
 
 class AnchorAG:
-    """`PolicySearch` backed by an AnchorAG MCP server and one collection."""
+    """`PolicySearch` backed by an AnchorAG MCP server and one collection.
 
-    def __init__(self, client: MCPToolClient, *, collection: str) -> None:
+    At most `max_concurrent` searches are in flight across all reviews this
+    agent runs. AnchorAG reranks on CPU, so unbounded fan-out (six searches
+    per review, several reviews at once) made searches queue on the server
+    until they timed out. Waiting for a slot happens here, before the call,
+    so the client's timeout measures only the search itself.
+    """
+
+    def __init__(self, client: MCPToolClient, *, collection: str, max_concurrent: int) -> None:
         self._client = client
         self._collection = collection
+        self._slots = asyncio.Semaphore(max_concurrent)
 
     async def search(self, query: str, *, k: int, user: str) -> list[PolicyChunk]:
         """Search the policy collection.
@@ -62,9 +71,10 @@ class AnchorAG:
             raise ToolCallError(f"search query must be 1-{MAX_QUERY_CHARS} non-blank characters")
         if not 1 <= k <= MAX_K:
             raise ToolCallError(f"search k must be 1-{MAX_K}, got {k}")
-        raw = await self._client.call(
-            SEARCH, {"query": query, "collection": self._collection, "k": k}, user=user
-        )
+        async with self._slots:
+            raw = await self._client.call(
+                SEARCH, {"query": query, "collection": self._collection, "k": k}, user=user
+            )
         try:
             response = _SearchResponse.model_validate(raw)
         except ValidationError as exc:

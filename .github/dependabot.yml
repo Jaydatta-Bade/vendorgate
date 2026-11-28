@@ -8,6 +8,14 @@ updates:
       dev-tools:
         dependency-type: development
 
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -1,6 +1,6 @@
 # ADR-0002: Deterministic risk scoring
 
-- Status: Accepted
+- Status: Accepted; recommendation for the `high` tier amended by ADR-0018
 - Date: 2026-11-08
 
 ## Context

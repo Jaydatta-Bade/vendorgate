@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 import psycopg
 import pytest
 
@@ -24,6 +25,7 @@ from vendorgate.common.config import Settings
 from vendorgate.domain import ReviewKind, ReviewTask, VendorRequest
 from vendorgate.domain.base import utc_now
 from vendorgate.guardrails import TextKind
+from vendorgate.ingest import DocumentFetcher
 from vendorgate.orchestrator import runner
 from vendorgate.orchestrator.checkpoint import postgres_checkpointer
 from vendorgate.orchestrator.parsing import ParseResult
@@ -293,6 +295,47 @@ async def test_documents_can_be_uploaded_as_files(settings: Settings) -> None:
     assert paused["status"] == "awaiting_decision"
     assert unusable.status_code == 422
     assert unusable.json()["title"] == "Unusable document"
+
+
+async def test_documents_can_be_given_as_https_urls(settings: Settings) -> None:
+    def vendor_site(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=text_pdf("Liability is capped."),
+            headers={"content-type": "application/pdf"},
+        )
+
+    async def resolve(host: str) -> list[str]:
+        return {"vendor.example": ["93.184.215.14"], "intranet.example": ["10.0.0.7"]}[host]
+
+    fetcher = DocumentFetcher(
+        timeout_s=5,
+        max_bytes=100_000,
+        max_redirects=0,
+        resolve=resolve,
+        transport=httpx.MockTransport(vendor_site),
+    )
+    request = json.dumps(submission()["request"])
+    summary = {"security_summary": ("summary.txt", b"SOC 2 Type II.")}
+    async with running_api(settings, fetcher=fetcher) as api:
+        accepted = await api.post(
+            "/v1/requests/upload",
+            data={"request": request, "contract_url": "https://vendor.example/msa.pdf"},
+            files=summary,
+        )
+        internal = await api.post(
+            "/v1/requests/upload",
+            data={"request": request, "contract_url": "https://intranet.example/msa.pdf"},
+            files=summary,
+        )
+        neither = await api.post("/v1/requests/upload", data={"request": request}, files=summary)
+        await wait_for_status(api, accepted.json()["request_id"], "awaiting_decision")
+
+    assert accepted.status_code == 202
+    assert internal.status_code == 422
+    assert "non-public address" in internal.json()["detail"]
+    assert neither.status_code == 422
+    assert "not both or neither" in neither.json()["detail"]
 
 
 async def test_oversized_body_is_refused(settings: Settings) -> None:

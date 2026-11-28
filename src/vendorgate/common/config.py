@@ -75,8 +75,14 @@ class Settings(BaseSettings):
     db_pool_min_size: int = Field(default=1, ge=1)
     db_pool_max_size: int = Field(default=10, ge=1)
 
+    # The built web UI (`make web`), served at / when present (ADR-0020).
+    web_dir: Path = Path("web/dist")
+
     # API limits. A PDF's extracted text must also fit ReviewDocuments' limit.
     max_body_bytes: int = Field(default=10_000_000, ge=1_000)
+    # Documents given as https URLs (ADR-0019); the size cap is max_body_bytes.
+    url_fetch_timeout_s: float = Field(default=15.0, gt=0)
+    url_fetch_max_redirects: int = Field(default=3, ge=0, le=10)
     max_pdf_pages: int = Field(default=200, ge=1)
     events_poll_interval_s: float = Field(default=0.5, gt=0)
     events_max_duration_s: float = Field(default=900.0, gt=0)
@@ -121,6 +127,10 @@ class Settings(BaseSettings):
     # Reranker score below which a passage is not used. Unrelated passages
     # score well under 0.05 on the sample policies; tuned with the evals.
     policy_min_relevance: float = 0.05
+    # Searches in flight per Policy agent, and the time one search may take
+    # once it has a slot (ADR-0015). AnchorAG reranks on CPU.
+    policy_search_concurrency: int = Field(default=4, ge=1, le=32)
+    policy_search_timeout_s: float = Field(default=60.0, gt=0)
 
     # MCP tool servers used by the agents.
     clauselens_url: HttpUrl = HttpUrl("http://127.0.0.1:8110/mcp")

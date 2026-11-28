@@ -59,6 +59,21 @@ change whenever a document is re-ingested.
 - Citations stay meaningful after re-ingestion, but a policy edit that
   changes a rule's wording makes old quotes historical; the audit trail
   keeps the quote as it was at review time.
-- AnchorAG accepts connections from localhost only, so the Policy agent
-  runs on the host (`make run`), not in the Compose `app` profile, until
-  AnchorAG ships an image (Phase 8).
+- AnchorAG accepted connections from localhost only, so the Policy agent
+  ran on the host and was disabled in the Compose `app` profile. Since
+  Phase 8 AnchorAG runs as a container and the Policy agent runs in Compose
+  as well (ADR-0021).
+
+## Addendum (Phase 8): bounded search concurrency
+
+The Phase 7 evals showed about 1 in 12 policy reviews failing on a search
+timeout when several reviews ran at once. AnchorAG reranks on CPU and
+handles about one search per second, and each review sends up to six
+searches at once, so with 24 searches in flight each one waited 22-25 s on
+the server, just under the 30 s MCP timeout.
+
+The Policy agent now allows at most `policy_search_concurrency` (4) searches
+in flight across all its reviews. The wait for a slot happens in the agent,
+and `policy_search_timeout_s` (60 s) covers only the search itself. With the
+same 24 searches, total time is unchanged (the server is the bottleneck),
+but each search runs in about 4 s once it has a slot, far from the timeout.

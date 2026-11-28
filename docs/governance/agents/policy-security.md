@@ -57,5 +57,8 @@ use. NIST AI RMF risks: missed rules when retrieval misses a passage
 - Contract-term and AI-use rules in the policies are left to the Contract
   Risk and AI Governance agents; this agent reports only the policy and
   security categories.
-- The relevance floor and retrieval quality are measured by the evals in
-  Phase 7.
+- Retrieval is measured on its own (recall@5 1.00, hit@1 1.00 with the
+  small CPU models, ADR-0021) and the agent end to end in
+  `docs/EVAL_RESULTS.md`. The small models are English-only. Searches are
+  capped in flight (ADR-0015); under heavy load a review can still time out
+  and go to manual review.

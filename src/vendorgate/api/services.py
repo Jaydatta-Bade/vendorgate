@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from vendorgate.auth import RateLimiter, TokenVerifier
 from vendorgate.common.config import Settings
+from vendorgate.ingest import DocumentFetcher
 from vendorgate.orchestrator.graph import ReviewGraph
 from vendorgate.orchestrator.worker import ReviewWorker
 from vendorgate.store import Pool, ReviewStore
@@ -21,3 +22,4 @@ class Services:
     verifier: TokenVerifier
     submission_limit: RateLimiter
     decision_limit: RateLimiter
+    fetcher: DocumentFetcher

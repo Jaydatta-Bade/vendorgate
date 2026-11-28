@@ -89,6 +89,47 @@ services:
     ports:
       - "127.0.0.1:${CLAUSELENS_HOST_PORT:-8110}:8000"
 
+  # AnchorAG MCP server for the Policy agent, built from a sibling checkout
+  # (ANCHORAG_DIR, default ../anchorag) with small CPU models baked in
+  # (ADR-0021). Its index lives in an `anchorag` database on this Postgres;
+  # `make ingest-policies` fills it. Started by `make run` and the `app` profile.
+  anchorag-db:
+    profiles: [anchorag, app]
+    image: pgvector/pgvector:0.8.7-pg16-trixie
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    # init.sql only runs on an empty volume, so the database is created here.
+    command:
+      - sh
+      - -c
+      - psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'anchorag'" | grep -q 1 || createdb anchorag
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  anchorag:
+    profiles: [anchorag, app]
+    build:
+      context: ${ANCHORAG_DIR:-../anchorag}
+      args:
+        EMBEDDING_MODEL: ${ANCHORAG_EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
+        EMBEDDING_DIM: ${ANCHORAG_EMBEDDING_DIM:-384}
+        RERANKER_MODEL: ${ANCHORAG_RERANKER_MODEL:-cross-encoder/ms-marco-MiniLM-L6-v2}
+    image: vendorgate-anchorag:local
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/anchorag
+      MCP_ALLOWED_COLLECTIONS: ${VENDORGATE_POLICY_COLLECTION:-vendorgate-policies}
+    volumes:
+      - ./data/policies:/policies:ro
+    ports:
+      - "127.0.0.1:${ANCHORAG_HOST_PORT:-8120}:8120"
+    depends_on:
+      anchorag-db:
+        condition: service_completed_successfully
+
   # Application services: `docker compose --profile app up -d --build`.
   # Needs `make dev-keys` and `make migrate` first; reviews that are not yet
   # served by an agent stay on stubs.
@@ -101,10 +142,7 @@ services:
       VENDORGATE_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       VENDORGATE_AI_GOVERNANCE_AGENT_URL: http://ai-governance:8103
       VENDORGATE_CONTRACT_AGENT_URL: http://contract:8101
-      # AnchorAG accepts localhost connections only, so the Policy agent runs
-      # on the host (`make run`); in containers the review is recorded as
-      # failed and goes to manual review (ADR-0015).
-      VENDORGATE_POLICY_REVIEW_MODE: disabled
+      VENDORGATE_POLICY_AGENT_URL: http://policy:8102
       VENDORGATE_JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       VENDORGATE_SERVICE_SIGNING_KEY_PATH: /keys/service_private.pem
     volumes:
@@ -118,6 +156,8 @@ services:
       ai-governance:
         condition: service_started
       contract:
+        condition: service_started
+      policy:
         condition: service_started
 
   ai-governance:
@@ -133,7 +173,6 @@ services:
       - ./.dev/service_public.pem:/keys/service_public.pem:ro
     ports:
       - "127.0.0.1:${AI_GOVERNANCE_HOST_PORT:-8103}:8103"
-
 
   contract:
     profiles: [app]
@@ -151,6 +190,24 @@ services:
       - "127.0.0.1:${CONTRACT_HOST_PORT:-8101}:8101"
     depends_on:
       clauselens:
+        condition: service_healthy
+
+  policy:
+    profiles: [app]
+    image: vendorgate:local
+    command: ["uvicorn", "vendorgate.agents.policy.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8102"]
+    env_file: .env
+    environment:
+      VENDORGATE_DATABASE_URL: postgresql://unused@postgres/unused
+      VENDORGATE_POLICY_AGENT_URL: http://policy:8102
+      VENDORGATE_ANCHORAG_URL: http://anchorag:8120/mcp
+      VENDORGATE_SERVICE_PUBLIC_KEY_PATH: /keys/service_public.pem
+    volumes:
+      - ./.dev/service_public.pem:/keys/service_public.pem:ro
+    ports:
+      - "127.0.0.1:${POLICY_HOST_PORT:-8102}:8102"
+    depends_on:
+      anchorag:
         condition: service_healthy
 
 volumes:

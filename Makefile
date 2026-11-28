@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down migrate purge dev-keys dev-token ingest-policies run test check audit evals evals-compare
+.PHONY: help setup up down migrate purge dev-keys dev-token ingest-policies demo run web web-dev test check audit evals evals-compare
 
 help:  ## List targets
-	@grep -E '^[a-z]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-8s %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-16s %s\n", $$1, $$2}'
 
 setup:  ## Create .venv, install dependencies and git hooks
 	uv sync --locked
@@ -28,18 +28,36 @@ dev-keys:  ## Create local signing keys in .dev/ (once)
 dev-token:  ## Print a dev token: make dev-token SUB=<user> ROLES="requester approver"
 	@uv run vendorgate dev-token --sub "$(SUB)" $(foreach r,$(ROLES),--role $(r))
 
-ANCHORAG_DIR ?= ../anchorag
+# Sibling checkout the AnchorAG image is built from (docker-compose.yml).
+export ANCHORAG_DIR ?= ../anchorag
 
 # Re-run after editing data/policies; AnchorAG replaces a file's earlier copy.
 ingest-policies:  ## Load data/policies into AnchorAG's vendorgate-policies collection
-	cd $(ANCHORAG_DIR) && env -u VIRTUAL_ENV uv run python -m anchorag.ingestion.markdown \
-		--collection vendorgate-policies $(abspath $(wildcard data/policies/*.md))
+	docker compose --profile anchorag run --rm --build anchorag \
+		python -m anchorag.ingestion.markdown --collection vendorgate-policies \
+		$(patsubst data/policies/%,/policies/%,$(wildcard data/policies/*.md))
 
 # Binds to localhost only. Needs `make dev-keys` once. Reviews whose agent is
 # not built yet run on stubs (see *_REVIEW_MODE in .env.example). Starts
-# ClauseLens (Compose) and AnchorAG (host) unless they are already running.
+# ClauseLens and AnchorAG (Compose) if they are not already running.
+# Everything a first review needs, in order; safe to re-run. Then `make run`.
+demo:  ## Prepare a first review: infra, keys, database, web UI and policies
+	docker compose up -d --build --wait
+	@test -f .dev/jwt_public.pem || uv run vendorgate dev-keys
+	$(MAKE) migrate web ingest-policies
+	@echo
+	@echo "Ready. Run 'make run', open http://127.0.0.1:8000 and sign in with a token from:"
+	@echo "  make dev-token SUB=mira@halden.example ROLES=requester"
+	@echo "  make dev-token SUB=lena@halden.example ROLES=approver"
+
 run:  ## Run the orchestrator (:8000) and the agents (:8101-8103); needs `make up` and `make migrate`
 	./scripts/run-services.sh
+
+web:  ## Build the web UI into web/dist (served by the API at /)
+	cd web && npm ci --no-audit --no-fund && npm run build
+
+web-dev:  ## Run the web UI with hot reload on :5173 (calls the API on :8000)
+	cd web && npm run dev
 
 test:  ## Run tests with coverage
 	uv run pytest --cov --cov-report=term

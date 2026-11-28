@@ -18,7 +18,7 @@ from vendorgate.domain import (
     Severity,
 )
 
-RULES_VERSION = "1"
+RULES_VERSION = "2"
 
 SEVERITY_RANK = {
     Severity.INFO: 0,
@@ -59,7 +59,7 @@ def score_request(
     """
     findings = list(findings)
     tier, tier_reasons = _tier(findings, ai_risk_level)
-    manual_reasons = _manual_review_reasons(findings, failed_steps, currency, policy_currency)
+    manual_reasons = _manual_review_reasons(tier, findings, failed_steps, currency, policy_currency)
 
     if tier is RiskTier.BLOCKED:
         recommendation = Recommendation.REJECT
@@ -95,12 +95,16 @@ def _tier(
 
 
 def _manual_review_reasons(
+    tier: RiskTier,
     findings: list[ReviewFinding],
     failed_steps: Collection[str],
     currency: str,
     policy_currency: str,
 ) -> list[str]:
     reasons = [f"Step {step!r} failed; its part of the review is missing." for step in failed_steps]
+    # ADR-0018: a high tier is never recommended for approval as-is.
+    if tier is RiskTier.HIGH:
+        reasons.append("High risk tier; an approver must review the findings in full.")
     if any(f.category is FindingCategory.INJECTION_SUSPECTED for f in findings):
         reasons.append("Vendor or request text contains a suspected prompt injection.")
     if currency != policy_currency:

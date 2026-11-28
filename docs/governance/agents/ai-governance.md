@@ -32,7 +32,8 @@ from deterministic rules and a human decides.
 VendorGate uses this agent to prepare information for a human decision on
 procurement. It does not make decisions about people, so under the EU AI Act
 it is not a high-risk use. Its findings are marked by review and framework
-in the API; the approver UI (Phase 8) labels them as machine-generated. Under the NIST AI RMF the main
+in the API, and the web UI states that findings are written by AI reviewers
+and that the approver decides. Under the NIST AI RMF the main
 risks are mis-classification (Map/Measure) and over-reliance (Manage),
 mitigated below.
 
@@ -50,5 +51,6 @@ mitigated below.
 - The packs paraphrase the frameworks; they are not the legal texts.
 - The model sees only what the requester and vendor wrote; missing evidence
   is reported as an issue, not investigated.
-- Quality is measured by the evals in Phase 7; until then, treat results as
-  a checklist for the approver.
+- Measured in `docs/EVAL_RESULTS.md` (EU AI Act class correct in 100% of
+  golden reviews with prompt v2). The labels are one reviewer's reading, so
+  treat results as a checklist for the approver, not a classification.

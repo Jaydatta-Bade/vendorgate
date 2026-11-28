@@ -8,6 +8,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Web UI (ADR-0020, `web/`, `make web`): React + TypeScript built by Vite and
+  served by the API at `/`. Submit a request (text, file or link, or one of
+  the ten sample vendors), watch the three reviewers run, read cited
+  findings, approve or reject. `'self'`-only Content-Security-Policy; tokens
+  stay in session storage and headers.
+- Documents by URL (ADR-0019): `contract_url` and `security_summary_url` on
+  `POST /v1/requests/upload`, fetched over https from public addresses only,
+  re-checked on every redirect, with the connection pinned to the checked
+  address, a size cap and one deadline.
+- `make demo` prepares a first review in one step; `docs/RUNBOOK.md`,
+  `docs/governance/system.md`, `docs/adr/README.md` and a demo GIF.
+- CI type-checks, tests and builds the UI and audits its npm dependencies;
+  Dependabot covers npm.
+
 - Evals (ADR-0017, `evals/`, `make evals`): 30 golden cases, 10 attack
   cases and 20 retrieval queries; deterministic scorers and an LLM judge run
   through MLflow's GenAI evaluation harness; per-run and total spending
@@ -30,7 +44,7 @@ All notable changes to this project are documented here. The format follows
   follow-up round for uncovered topics, and quotes checked against the cited
   policy passage (ADR-0015). `policy_review_mode` now defaults to `a2a`.
 - `make ingest-policies` loads `data/policies/` into AnchorAG; `make run`
-  starts AnchorAG's MCP server from the sibling checkout if it is not up.
+  starts AnchorAG if it is not up (as a container since ADR-0021).
 
 - Contract Risk agent over A2A (`vendorgate.agents.contract`, port 8101):
   ClauseLens segments the contract, one LLM call names risky clauses, and
@@ -58,6 +72,20 @@ All notable changes to this project are documented here. The format follows
 - `make dev-keys` and `make dev-token` for a local identity issuer.
 
 ### Changed
+
+- Rules version 2 (ADR-0018): a `high` tier recommends a full manual review
+  instead of approval. Eval labels updated to match.
+- The Policy agent caps AnchorAG searches in flight
+  (`VENDORGATE_POLICY_SEARCH_CONCURRENCY`, default 4) and times a search
+  only once it has a slot (`VENDORGATE_POLICY_SEARCH_TIMEOUT_S`, 60 s), so
+  searches no longer time out when several reviews run at once.
+- AnchorAG runs as a Compose service built from `../anchorag` with small CPU
+  models (bge-small-en-v1.5, MiniLM-L6 reranker), its index in an
+  `anchorag` database on VendorGate's Postgres (ADR-0021). `make run` and
+  `make ingest-policies` use it, and the `app` profile now runs the Policy
+  agent. Retrieval recall@5 went from 0.95 to 1.00 on the 20-query eval;
+  model downloads from about 4.5GB to 220MB.
+- Coverage gate raised from 80% to 85%.
 
 - API bodies no longer carry `requester` or `approver`.
 - Idempotency keys are unique per requester (migration 0003).

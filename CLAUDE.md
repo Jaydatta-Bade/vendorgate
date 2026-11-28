@@ -56,7 +56,7 @@ features — a senior reviewer will read it cold.
 Python 3.14 · uv · FastAPI · LangGraph · langgraph-checkpoint-postgres ·
 a2a-sdk · MCP Python SDK · Pydantic v2 · Presidio · Postgres 16 + pgvector · MLflow ·
 OpenTelemetry · pytest + pytest-asyncio · ruff · mypy · pre-commit ·
-GitHub Actions · Docker Compose
+GitHub Actions · Docker Compose · React + TypeScript + Vite (web UI)
 
 ## Commands
 
@@ -69,7 +69,10 @@ make ingest-policies  # load data/policies into AnchorAG (sibling checkout)
 make purge      # delete document text past the retention period
 make dev-keys   # local signing keys in .dev/ (once)
 make dev-token  # print a dev token: SUB=<user> ROLES="requester approver"
-make run        # orchestrator API + the agent servers built so far
+make demo       # first-time prep: infra, keys, migrations, web UI, policies
+make run        # orchestrator API + web UI (:8000) and the agent servers
+make web        # build the web UI into web/dist
+make web-dev    # web UI with hot reload on :5173
 make test       # pytest (integration tests need Docker)
 make check      # ruff + mypy + pytest (what CI runs)
 make audit      # pip-audit against the locked dependencies
@@ -82,12 +85,13 @@ make evals      # golden-set + adversarial evals, logs to MLflow
 
 | Service | Port |
 |---|---|
-| Orchestrator API | 8000 |
+| Orchestrator API and web UI | 8000 |
+| Web UI dev server (`make web-dev`) | 5173 |
 | Contract Risk agent (A2A) | 8101 |
 | Policy & Security agent (A2A) | 8102 |
 | AI Governance agent (A2A) | 8103 |
 | ClauseLens MCP (Compose) | 8110 |
-| AnchorAG MCP (host, ../anchorag) | 8120 |
+| AnchorAG MCP (Compose, built from ../anchorag) | 8120 |
 | MLflow | 5000 |
 | Jaeger UI | 16686 |
 | Prometheus | 9090 |

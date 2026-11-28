@@ -16,6 +16,8 @@ from vendorgate.domain import (
 )
 from vendorgate.orchestrator.rules import RULES_VERSION, score_request
 
+HIGH_TIER_REASON = "High risk tier; an approver must review the findings in full."
+
 
 def score(**overrides: Any) -> Any:
     arguments: dict[str, Any] = {
@@ -76,13 +78,14 @@ def test_reasons_list_rules_above_low_most_severe_first() -> None:
     assert result.reasons == (
         "high liability_cap finding (contract review).",
         "medium auto_renewal finding (contract review).",
+        HIGH_TIER_REASON,
     )
 
 
 def test_identical_reasons_are_listed_once() -> None:
     result = score(findings=[finding(), finding(summary="Same rule, different wording.")])
 
-    assert result.reasons == ("high liability_cap finding (contract review).",)
+    assert result.reasons == ("high liability_cap finding (contract review).", HIGH_TIER_REASON)
 
 
 def test_prohibited_ai_use_blocks_and_recommends_rejection() -> None:
@@ -97,6 +100,20 @@ def test_high_risk_ai_use_is_at_least_high() -> None:
     result = score(ai_risk_level=AIRiskLevel.HIGH, findings=[finding(severity=Severity.MEDIUM)])
 
     assert result.tier is RiskTier.HIGH
+
+
+def test_high_tier_is_never_recommended_for_approval() -> None:
+    result = score(findings=[finding(severity=Severity.HIGH)])
+
+    assert result.recommendation is Recommendation.MANUAL_REVIEW
+    assert result.manual_review_required is True
+    assert HIGH_TIER_REASON in result.reasons
+
+
+def test_medium_tier_without_gaps_is_recommended_for_approval() -> None:
+    result = score(findings=[finding(severity=Severity.MEDIUM)])
+
+    assert result.tier is RiskTier.MEDIUM
     assert result.recommendation is Recommendation.APPROVE
 
 

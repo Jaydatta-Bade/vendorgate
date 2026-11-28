@@ -14,3 +14,5 @@ mlartifacts/
 tests/
 docs/
 docker/
+web/node_modules/
+web/dist/

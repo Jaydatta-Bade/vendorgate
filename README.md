@@ -4,40 +4,76 @@ AI-assisted vendor intake and risk review.
 
 > An employee wants to buy a new SaaS or AI tool. Legal, security and
 > compliance review usually takes weeks of back-and-forth. VendorGate runs
-> the first-pass review in parallel in minutes — and a human still makes
-> the call.
+> the first-pass review in parallel in about a minute, and a human still
+> makes the call.
 
-**Status:** under active development. See [`docs/PLAN.md`](docs/PLAN.md).
+![A review in the VendorGate UI: a sample request is submitted, three reviewers run in parallel, the rules score it, and the findings quote the contract](docs/demo.gif)
+
+## The problem
+
+Buying a new tool means checking the contract against the company's
+standard terms, the vendor against security and data-protection policy, and,
+more and more often, the AI use against the EU AI Act, NIST AI RMF and
+ISO/IEC 42001. Those checks sit with three different teams, so most of the
+time is spent waiting. Most of the first pass is reading and cross-checking,
+which models do well, but the decision carries legal and financial risk, so
+it has to stay with a person and be explainable afterwards.
+
+VendorGate does the reading in parallel, cites every claim, scores the
+result with fixed rules, and leaves the decision to an approver.
 
 ## How it works
 
-Three specialist agents review each request in parallel over the A2A
-protocol: contract risk (via the ClauseLens MCP server), policy and security
-fit (agentic RAG via the AnchorAG MCP server), and AI governance against the
-EU AI Act, NIST AI RMF and ISO/IEC 42001. Deterministic rules turn their findings into a risk tier,
-and an approver accepts or rejects through a human-in-the-loop checkpoint.
+```mermaid
+flowchart LR
+    U[Requester<br/>web UI or API] -->|request + contract + security summary| O
+    subgraph O[Orchestrator: LangGraph]
+        I[Intake: PII redaction,<br/>injection scan] --> P[Parse request<br/>one LLM call]
+        P --> C & PO & G
+        C[Contract review] --> S
+        PO[Policy review] --> S
+        G[AI governance review] --> S
+        S[Risk rules<br/>deterministic] --> A[Approval pause<br/>Postgres checkpoint]
+    end
+    C <-.->|A2A| CA[Contract Risk agent] <-.->|MCP| CL[(ClauseLens:<br/>clauses, verified quotes)]
+    PO <-.->|A2A| PA[Policy & Security agent] <-.->|MCP| AR[(AnchorAG:<br/>policy search)]
+    G <-.->|A2A| GA[AI Governance agent] --- FP[(Framework packs:<br/>EU AI Act, NIST, ISO 42001)]
+    A -->|approve / reject| H[Approver]
+```
 
-The sample organisation, Halden Group, is fictional and EU-headquartered, so
-its policies require EU data residency and set spend limits in EUR. Policies
-and framework packs are data in [`data/`](data/), not code: a company in
-another region swaps those files and nothing in the code changes. Requests
-carry their own currency and are never converted; a request in a different
-currency from the spend limits goes to a human.
+1. A requester describes the tool and attaches the vendor's contract and
+   security summary (text, PDF, or an https link).
+2. Personal data is redacted and the documents are scanned for prompt
+   injection before any model sees them.
+3. Three specialist agents review in parallel over A2A. Each quotes its
+   evidence: contract quotes are verified character-for-character by
+   ClauseLens, policy quotes must appear in the retrieved passage, and
+   framework findings cite the article or control.
+4. Fixed rules turn the findings into a tier (`low`, `medium`, `high`,
+   `blocked`) and a recommendation. No model decides the outcome.
+5. The run pauses in a Postgres checkpoint until an approver, who is not the
+   requester, approves or rejects. The decision goes to an append-only audit
+   log with the model, prompt and rules versions.
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision records
-in [`docs/adr/`](docs/adr/).
+Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the decision
+records in [`docs/adr/`](docs/adr/README.md).
 
 ## What is an agent, and what deliberately isn't
 
 | Step | Implementation | Why |
 |---|---|---|
-| Contract review | Agent (A2A) | Own tools, prompts and evals |
-| Policy & security check | Agent (A2A) | Agentic RAG with citations |
+| Contract review | Agent (A2A), ClauseLens over MCP | Own tools, prompts and evals |
+| Policy & security check | Agent (A2A), AnchorAG over MCP | Retrieval with citations |
 | AI governance review | Agent (A2A) | Framework packs, separate eval set |
 | Request parsing | Single LLM call | Structured output is enough |
-| Risk score | Deterministic rules | Auditable, injection-resistant |
-| Approval | Human-in-the-loop | Consequential decision |
+| PII redaction, injection scan | Deterministic (Presidio, heuristics) | Runs before any model |
+| Risk score and recommendation | Deterministic rules | Auditable, injection-resistant |
+| Approval | Human in the loop | Consequential decision |
 | Recording the decision | Deterministic | Never autonomous |
+
+The sample organisation, Halden Group, is fictional and EU-headquartered.
+Policies and framework packs are data in [`data/`](data/), not code: a
+company elsewhere swaps those files and nothing in the code changes.
 
 ## Results
 
@@ -45,7 +81,7 @@ Measured on 30 labelled golden cases (2 runs each), 10 attack cases and 20
 retrieval queries, with Claude Haiku 5.5 as the model under test. Full tables:
 [`docs/EVAL_RESULTS.md`](docs/EVAL_RESULTS.md); method: [`evals/README.md`](evals/README.md).
 
-| | Prompts v1 | Prompts v2 |
+| | Prompts v1 | Prompts v2 (default) |
 |---|---|---|
 | Risk tier within the defensible range | 82% | **95%** |
 | Same tier on both runs of a case | 57% | **80%** |
@@ -58,85 +94,107 @@ retrieval queries, with Claude Haiku 5.5 as the model under test. Full tables:
   injection attempt went to manual review, and planted PII never reached an
   output. One injection hidden in an HTML comment was not flagged, though
   the clause it tried to hide was still reported.
-- **Policy retrieval** (AnchorAG, no LLM): recall@5 0.95, hit@1 1.00.
+- **Policy retrieval** (AnchorAG, no LLM): recall@5 1.00, hit@1 1.00 with
+  the small CPU models the demo uses (0.95 and 1.00 with the large ones,
+  ADR-0021).
 - **Model comparison** on 10 cases: Sonnet 5.5 matched Haiku on tier range
-  and required findings, was more often exactly right (60% vs 50%) and raised
-  no wrong categories, at about 17x the cost per review.
-- **Known gaps** the evals found: under load, about 1 in 12 policy reviews
-  times out on an AnchorAG search; a `high` tier still recommends approval
-  (17 of 60 reviews), because only `blocked`, failures and injections change
-  the recommendation (ADR-0002).
+  and required findings and was more often exactly right (60% vs 50%), at
+  about 17x the cost per review.
+- **Fixed in Phase 8** after the evals found them, and re-measured on the
+  same 60 reviews: a `high` tier now recommends a full manual review instead
+  of approval (17 of 60 → 0, ADR-0018), and bounding AnchorAG searches took
+  completed reviews from 92% to 100%. The price is latency: searches now
+  queue in the agent, so p50 rose from 34 s to 46 s with three reviews at
+  once. Tier accuracy on that run was 92% (within run-to-run variance of
+  the 95% above; neither fix changes the tier).
 - The v2 prompts were written from the v1 failures and measured on the same
   cases, so their gain is an upper estimate; a held-out set is the next step.
 
 ## Running locally
 
-Prerequisites: [uv](https://docs.astral.sh/uv/) 0.12+ and Docker with Compose.
-uv installs Python 3.14 if you don't have it.
+Prerequisites: [uv](https://docs.astral.sh/uv/) 0.12+, Docker with Compose,
+and Node 22+ for the web UI. uv installs Python 3.14 if needed. The Contract
+and Policy agents use two sibling checkouts, [ClauseLens](https://github.com/Jaydatta-Bade/clauselens-mcp)
+and AnchorAG, cloned next to this repository; Compose builds both into
+containers for you. Set `ANTHROPIC_API_KEY` in `.env`.
 
 ```bash
 cp .env.example .env
-make setup   # create .venv, install dependencies and git hooks
-make up      # Postgres + pgvector, MLflow, OTel collector, Jaeger, Prometheus
-make migrate # apply database migrations and LangGraph checkpoint tables
-make dev-keys # local signing keys for caller and agent tokens (once)
-make check   # lint, type check, tests (integration tests start their own Postgres in Docker)
-make run     # orchestrator API on http://localhost:8000 and the agents on :8101-8103
+make setup   # .venv, dependencies, git hooks
+make demo    # infra, signing keys, migrations, web UI, policies into AnchorAG
+make run     # API and UI on http://127.0.0.1:8000, agents on :8101-8103
 ```
+
+Open http://127.0.0.1:8000 and sign in with a token for each role:
+
+```bash
+make dev-token SUB=mira@halden.example ROLES=requester
+make dev-token SUB=lena@halden.example ROLES=approver
+```
+
+As Mira, pick a sample vendor and start the review. Copy the link, sign in
+as Lena and decide. Mira cannot approve her own request, and other users
+cannot see it.
+
+On this machine, with images built, `make demo` takes under 20 seconds and
+the smallest sample review about 10 seconds. A first run also downloads the Docker
+images and the Python and npm dependencies, and builds the AnchorAG image
+with its two small models (about 220MB; 2 min 45 s here). AnchorAG runs
+English-only CPU models for this demo; the large multilingual ones are a
+setting away (ADR-0021).
 
 | Service | URL |
 |---|---|
-| Orchestrator API docs | http://localhost:8000/docs |
-| MLflow | http://localhost:5000 |
-| Jaeger UI (traces) | http://localhost:16686 |
+| Web UI and API | http://127.0.0.1:8000 (API docs at `/docs`) |
+| MLflow (cost per review, eval runs) | http://localhost:5000 |
+| Jaeger (one trace per review) | http://localhost:16686 |
 | Prometheus (metrics, SLO alerts) | http://localhost:9090 |
 
-What each one shows, and the SLOs: [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md).
+More: [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) for what each one
+shows, [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for operations, `make help` for
+every target, and `make web-dev` for UI work with hot reload. To run the
+API and all three agents in containers instead of `make run`:
+`docker compose --profile app up -d --build` (after `make demo`).
 
-`make down` stops the containers and keeps their data volumes.
-
-If a port is already taken (a local Postgres on 5432, or macOS AirPlay
-Receiver on 5000), set the matching `*_HOST_PORT` in `.env` and update the
-URLs above it.
-
-### Try a review
-
-Create local signing keys once, then tokens for a requester and an approver:
+### Using the API directly
 
 ```bash
-make dev-keys
 MIRA=$(make -s dev-token SUB=mira@halden.example ROLES=requester)
-LENA=$(make -s dev-token SUB=lena@halden.example ROLES=approver)
+curl -s -X POST localhost:8000/v1/requests/upload -H "Authorization: Bearer $MIRA" \
+  -F request='{"vendor_name":"Tallyboard Ltd","product_name":"Tallyboard Teams","use_case":"Kanban boards for the internal tools team.","data_categories":["internal"],"declares_ai_use":false,"user_count":12,"annual_cost":"2400.00","currency":"EUR"}' \
+  -F contract=@data/vendors/tallyboard/contract.md \
+  -F security_summary=@data/vendors/tallyboard/security.md
+curl -N localhost:8000/v1/requests/<request_id>/events -H "Authorization: Bearer $MIRA"   # live progress (SSE)
 ```
 
-Submit a sample request as Mira, follow it, then decide as Lena:
+Documents can also be given as `contract_url` / `security_summary_url`
+(https only; internal addresses are refused, ADR-0019).
 
-```bash
-uv run python -c "import json; from vendorgate.packs import load_vendor_pack as l; p = l('hirelens'); print(json.dumps({'request': p.request.model_dump(mode='json', exclude={'request_id', 'requester', 'submitted_at'}), 'documents': p.documents.model_dump(mode='json')}))" > /tmp/hirelens.json
-curl -s -X POST localhost:8000/v1/requests -H "Authorization: Bearer $MIRA" -H 'content-type: application/json' --data @/tmp/hirelens.json
-curl -N localhost:8000/v1/requests/<request_id>/events -H "Authorization: Bearer $MIRA"   # progress as Server-Sent Events
-curl -s localhost:8000/v1/requests/<request_id> -H "Authorization: Bearer $LENA"          # score and findings
-curl -s -X POST localhost:8000/v1/requests/<request_id>/decision -H "Authorization: Bearer $LENA" \
-  -H 'content-type: application/json' -d '{"outcome": "approved"}'
-```
+## Engineering
 
-Mira cannot approve her own request (403), and a user who is neither the
-requester nor an approver or admin gets 404.
+- **Quality gates:** ruff, mypy `--strict`, pytest with a coverage gate
+  (85%; about 97% today), integration tests against real Postgres, strict
+  TypeScript for the UI. All run in CI.
+- **Security:** RS256 caller tokens, a short-lived delegated token for each
+  agent call, approver ≠ requester, per-caller rate limits, PII redaction,
+  SSRF-safe URL fetching, a `'self'`-only CSP on the UI, gitleaks,
+  pip-audit, npm audit, Trivy image scan and a CycloneDX SBOM.
+- **Reliability:** idempotent submissions, checkpointed runs that resume
+  after a restart, versioned graph state, bounded time, tokens and tool
+  calls per agent, and failed reviews routed to a person.
+- **Observability:** OpenTelemetry traces across orchestrator, agents, LLM
+  and MCP calls; metrics and SLO alerts; cost per review in MLflow.
 
-Current limits: the API listens on localhost only and trusts the local dev
-issuer. All three agents run for real. The Contract agent needs a checkout
-of [ClauseLens](https://github.com/Jaydatta-Bade/clauselens-mcp) next to this
-repo (or `CLAUSELENS_DIR` in `.env`); `make run` builds and starts it in
-Docker. The Policy agent needs a checkout of AnchorAG next to this repo (or
-`ANCHORAG_DIR`) with its Postgres running and the policies loaded once with
-`make ingest-policies`; `make run` starts AnchorAG's MCP server on :8120 if
-it is not already up (its models take about 20 seconds to load).
+## Known limitations
 
-To run the API and the agents in containers instead, after `make dev-keys`
-and `make migrate`: `docker compose --profile app up -d --build`. The policy
-review is disabled there (it goes to manual review) until AnchorAG ships an
-image. `make purge` deletes document text past
-`VENDORGATE_CONTRACT_RETENTION_DAYS`. See [`docs/PLAN.md`](docs/PLAN.md).
+- Sign-in uses a local token issuer; a real deployment needs an identity
+  provider (SSO) in front.
+- One orchestrator instance per database; rate limits live in memory.
+- No hosted deployment or high-availability Postgres; Compose only.
+- No notifications: approvers open the link the requester shares.
+- Single organisation; no multi-tenancy.
+- Eval labels are one reviewer's reading of the policies, and the rationale
+  judge has not been calibrated against human ratings yet.
 
 ## License
 

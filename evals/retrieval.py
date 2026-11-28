@@ -44,10 +44,11 @@ async def run_retrieval(settings: Settings) -> dict[str, Any]:
         MCPToolClient(
             str(settings.anchorag_url),
             allowed_tools=ALLOWED_TOOLS,
-            timeout_s=settings.mcp_timeout_s,
+            timeout_s=settings.policy_search_timeout_s,
             max_argument_chars=settings.mcp_max_argument_chars,
         ),
         collection=settings.policy_collection,
+        max_concurrent=settings.policy_search_concurrency,
     )
     rows = []
     for case in load_retrieval_cases():

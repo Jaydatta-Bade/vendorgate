@@ -117,6 +117,7 @@ async def test_high_risk_ai_use_scores_high(graph: ReviewGraph) -> None:
     paused = await run(graph, pack, make_context(specialists=specialists))
 
     assert paused_score(paused)["tier"] == RiskTier.HIGH
+    assert paused_score(paused)["recommendation"] == Recommendation.MANUAL_REVIEW
     assert paused["findings"] == [oversight]
 
 
