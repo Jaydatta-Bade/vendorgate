@@ -1,4 +1,5 @@
 # VendorGate
+![CI](https://github.com/Jaydatta-Bade/vendorgate/actions/workflows/ci.yml/badge.svg) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 AI-assisted vendor intake and risk review.
 
@@ -115,7 +116,7 @@ retrieval queries, with Claude Haiku 5.5 as the model under test. Full tables:
 Prerequisites: [uv](https://docs.astral.sh/uv/) 0.12+, Docker with Compose,
 and Node 22+ for the web UI. uv installs Python 3.14 if needed. The Contract
 and Policy agents use two sibling checkouts, [ClauseLens](https://github.com/Jaydatta-Bade/clauselens-mcp)
-and AnchorAG, cloned next to this repository; Compose builds both into
+and [AnchorAG](https://github.com/Jaydatta-Bade/anchorag), cloned next to this repository; Compose builds both into
 containers for you. Set `ANTHROPIC_API_KEY` in `.env`.
 
 ```bash
