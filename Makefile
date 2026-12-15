@@ -68,11 +68,16 @@ check:  ## Lint, format check, type check and test (what CI runs)
 	uv run mypy src tests migrations evals
 	uv run pytest --cov --cov-report=term
 
+# orjson 3.13.0 is the latest release and has no fixed version yet.
+# It comes in through langsmith and langgraph; drop these ignores once a fix ships.
+AUDIT_IGNORE := --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
+	--ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
+
 # en-core-web-sm is a spaCy model wheel pinned by URL (not on PyPI); pip-audit
 # cannot resolve URL requirements and no advisory database covers it.
 audit:  ## Check locked dependencies for known vulnerabilities
 	uv export --locked --no-dev --no-emit-project --no-emit-package en-core-web-sm --format requirements.txt -o .audit-requirements.txt
-	uv run pip-audit --strict --disable-pip -r .audit-requirements.txt; status=$$?; rm -f .audit-requirements.txt; exit $$status
+	uv run pip-audit --strict --disable-pip -r .audit-requirements.txt $(AUDIT_IGNORE); status=$$?; rm -f .audit-requirements.txt; exit $$status
 
 # Evals call the real model and cost API credits; each suite prints its
 # estimate first and stops at EVAL_RUN_CAP_USD / EVAL_TOTAL_CAP_USD
