@@ -5,7 +5,7 @@ name: vendorgate
 
 services:
   postgres:
-    image: pgvector/pgvector:0.8.7-pg16-trixie
+    image: pgvector/pgvector:1.0.0-pg16-trixie
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?copy .env.example to .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
@@ -95,7 +95,7 @@ services:
   # `make ingest-policies` fills it. Started by `make run` and the `app` profile.
   anchorag-db:
     profiles: [anchorag, app]
-    image: pgvector/pgvector:0.8.7-pg16-trixie
+    image: pgvector/pgvector:1.0.0-pg16-trixie
     environment:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER}
